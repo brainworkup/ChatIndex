@@ -24,20 +24,26 @@ setup(
     description="Incremental Context Tree for hierarchical conversation management",
     long_description=read_file("README.md"),
     long_description_content_type="text/markdown",
-    author="Your Name",
-    author_email="your.email@example.com",
-    url="https://github.com/yourusername/ictree",
+    author="Joey Trampush",
+    author_email="joey.trampush@brainworkup.org",
+    url="https://github.com/brainworkup/ictree",
     project_urls={
-        "Documentation": "https://github.com/yourusername/ictree#readme",
-        "Source": "https://github.com/yourusername/ictree",
-        "Tracker": "https://github.com/yourusername/ictree/issues",
+        "Documentation": "https://github.com/brainworkup/ictree#readme",
+        "Source": "https://github.com/brainworkup/ictree",
+        "Tracker": "https://github.com/brainworkup/ictree/issues",
     },
-    packages=find_packages(exclude=["tests", "tests.*", "examples", "examples.*", "docs", "docs.*"]),
+    packages=find_packages(
+        exclude=["tests", "tests.*", "examples", "examples.*", "docs", "docs.*"]
+    ),
     python_requires=">=3.8",
     install_requires=read_requirements("requirements.txt"),
     extras_require={
-        "dev": read_requirements("requirements-dev.txt") if os.path.exists("requirements-dev.txt") else [],
-        "docs": read_requirements("requirements-docs.txt") if os.path.exists("requirements-docs.txt") else [],
+        "dev": read_requirements("requirements-dev.txt")
+        if os.path.exists("requirements-dev.txt")
+        else [],
+        "docs": read_requirements("requirements-docs.txt")
+        if os.path.exists("requirements-docs.txt")
+        else [],
     },
     classifiers=[
         "Development Status :: 3 - Alpha",
@@ -57,4 +63,3 @@ setup(
     include_package_data=True,
     zip_safe=False,
 )
-

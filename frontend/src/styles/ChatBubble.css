@@ -1,0 +1,236 @@
+.chat-bubble {
+  display: flex;
+  margin-bottom: 16px;
+  animation: slideIn 0.3s ease-out;
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.user-bubble {
+  justify-content: flex-end;
+}
+
+.user-bubble .bubble-content {
+  background-color: var(--accent-primary);
+  color: white;
+  max-width: 70%;
+  padding: 12px 16px;
+  border-radius: 12px 2px 12px 12px;
+  word-wrap: break-word;
+  line-height: 1.5;
+  font-size: 0.95rem;
+}
+
+.assistant-bubble {
+  justify-content: flex-start;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.bubble-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  flex-shrink: 0;
+  margin-top: 4px;
+}
+
+.bubble-main {
+  flex: 1;
+  max-width: 70%;
+}
+
+.assistant-bubble .bubble-content {
+  background-color: var(--bg-tertiary);
+  color: var(--text-primary);
+  padding: 12px 16px;
+  border-radius: 8px;
+  word-wrap: break-word;
+  line-height: 1.6;
+  font-size: 0.95rem;
+  border: 1px solid var(--border-light);
+}
+
+/* Markdown in bubbles */
+.bubble-content p {
+  margin: 8px 0;
+  color: inherit;
+}
+
+.bubble-content p:first-child {
+  margin-top: 0;
+}
+
+.bubble-content p:last-child {
+  margin-bottom: 0;
+}
+
+.bubble-content h1,
+.bubble-content h2,
+.bubble-content h3,
+.bubble-content h4,
+.bubble-content h5,
+.bubble-content h6 {
+  margin: 12px 0 8px 0;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.bubble-content ul,
+.bubble-content ol {
+  margin: 8px 0 8px 20px;
+  padding-left: 20px;
+}
+
+.bubble-content li {
+  margin: 4px 0;
+}
+
+.bubble-content blockquote {
+  margin: 8px 0;
+  padding-left: 12px;
+  border-left: 3px solid var(--accent-primary);
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.bubble-content a {
+  color: var(--accent-primary);
+  text-decoration: underline;
+}
+
+.bubble-content a:hover {
+  color: var(--accent-hover);
+}
+
+.code-block {
+  background-color: #1a1a1f;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  margin: 8px 0;
+  padding: 12px;
+  overflow-x: auto;
+}
+
+.code-block code {
+  color: var(--text-primary);
+  font-family: 'Monaco', 'Menlo', monospace;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.inline-code {
+  background-color: var(--bg-secondary);
+  color: #ec4899;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-family: 'Monaco', 'Menlo', monospace;
+  font-size: 0.9em;
+}
+
+.markdown-table {
+  border-collapse: collapse;
+  margin: 12px 0;
+  width: 100%;
+}
+
+.markdown-table th {
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  padding: 8px;
+  text-align: left;
+  font-weight: 600;
+}
+
+.markdown-table td {
+  border: 1px solid var(--border-color);
+  padding: 8px;
+}
+
+.markdown-table tr:nth-child(even) {
+  background-color: rgba(255, 255, 255, 0.02);
+}
+
+/* Citations */
+.bubble-citations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-color);
+}
+
+.citation-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background-color: var(--bg-secondary);
+  color: var(--text-secondary);
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  border: 1px solid var(--border-color);
+}
+
+.citation-badge:hover {
+  background-color: var(--bg-primary);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+
+/* Actions */
+.bubble-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.assistant-bubble:hover .bubble-actions {
+  opacity: 1;
+}
+
+.action-button {
+  padding: 4px 8px;
+  border-radius: 4px;
+  color: var(--text-muted);
+  transition: all var(--transition-fast);
+  background: none;
+  border: 1px solid transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.action-button:hover {
+  background-color: var(--bg-secondary);
+  color: var(--text-secondary);
+  border-color: var(--border-color);
+}
+
+@media (max-width: 768px) {
+  .user-bubble .bubble-content,
+  .bubble-main {
+    max-width: 85%;
+  }
+}
