@@ -1,298 +1,358 @@
-"""
-Export pipeline for ChatIndex data.
-Supports markdown, HTML, and DOCX formats.
-"""
-
-import logging
+"""Export pipeline for markdown, HTML, DOCX formats."""
+from __future__ import annotations
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import Optional
+
 from app.config import EXPORT_DIR
-
-logger = logging.getLogger(__name__)
-
-
-def sanitize_text(text: str) -> str:
-    """Sanitize text for export (remove special characters)."""
-    if not isinstance(text, str):
-        return str(text)
-    # Replace problematic characters
-    text = text.replace("\x00", "")
-    text = text.replace("\r", "\n")
-    return text
-
-
-def export_markdown(
-    documents: List[Dict[str, Any]],
-    trees: List[Dict[str, Any]],
-    chat_history: List[Dict[str, Any]],
-    output_path: Optional[str] = None
-) -> str:
-    """
-    Export data to Markdown format.
-
-    Args:
-        documents: List of document metadata
-        trees: List of document trees
-        chat_history: List of chat messages
-        output_path: Optional custom output path
-
-    Returns:
-        Path to exported file
-    """
-    if output_path is None:
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        output_path = EXPORT_DIR / f"export_{timestamp}.md"
-    else:
-        output_path = Path(output_path)
-
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    content = []
-    content.append("# ChatIndex Export\n")
-    content.append(f"Generated: {datetime.now().isoformat()}\n")
-
-    # Documents section
-    content.append("## Documents\n")
-    for doc in documents:
-        content.append(f"### {sanitize_text(doc.get('filename', 'Unknown'))}\n")
-        content.append(f"- ID: `{doc.get('doc_id', 'N/A')}`\n")
-        content.append(f"- Uploaded: {doc.get('uploaded_at', 'N/A')}\n")
-
-        if "metadata" in doc:
-            metadata = doc["metadata"]
-            if isinstance(metadata, dict):
-                content.append(f"- Type: {metadata.get('type', 'N/A')}\n")
-                for key, value in metadata.items():
-                    if key != "type":
-                        content.append(f"- {key}: {value}\n")
-        content.append("\n")
-
-    # Tree structures section
-    if trees:
-        content.append("## Document Trees\n")
-        for tree in trees:
-            if tree:
-                content.append(f"### Tree Structure\n")
-                content.append("```json\n")
-                content.append(json.dumps(tree, indent=2)[:5000])  # Limit to 5000 chars
-                content.append("\n```\n\n")
-
-    # Chat history section
-    if chat_history:
-        content.append("## Chat History\n")
-        for msg in chat_history:
-            role = msg.get("role", "unknown").upper()
-            msg_content = sanitize_text(msg.get("content", ""))
-            timestamp = msg.get("timestamp", "N/A")
-            content.append(f"**{role}** ({timestamp}):\n\n{msg_content}\n\n")
-
-    # Write to file
-    with open(output_path, "w", encoding="utf-8") as f:
-        f.write("".join(content))
-
-    logger.info(f"Exported to markdown: {output_path}")
-    return str(output_path)
-
-
-def export_html(
-    documents: List[Dict[str, Any]],
-    trees: List[Dict[str, Any]],
-    chat_history: List[Dict[str, Any]],
-    output_path: Optional[str] = None
-) -> str:
-    """
-    Export data to HTML format.
-
-    Args:
-        documents: List of document metadata
-        trees: List of document trees
-        chat_history: List of chat messages
-        output_path: Optional custom output path
-
-    Returns:
-        Path to exported file
-    """
-    if output_path is None:
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        output_path = EXPORT_DIR / f"export_{timestamp}.html"
-    else:
-        output_path = Path(output_path)
-
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    html_content = []
-    html_content.append("""
-    <!DOCTYPE html>
-    <html>
-    <head>
-        <meta charset="UTF-8">
-        <title>ChatIndex Export</title>
-        <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 20px; }
-            h1 { color: #333; }
-            h2 { color: #666; margin-top: 30px; }
-            h3 { color: #999; }
-            .document { background: #f5f5f5; padding: 15px; margin: 10px 0; border-radius: 5px; }
-            .message { margin: 15px 0; padding: 10px; border-left: 3px solid #0066cc; }
-            .user { background: #e3f2fd; }
-            .assistant { background: #f3e5f5; }
-            code { background: #f0f0f0; padding: 2px 5px; border-radius: 3px; }
-            pre { background: #f0f0f0; padding: 10px; overflow-x: auto; }
-            .timestamp { color: #999; font-size: 0.9em; }
-        </style>
-    </head>
-    <body>
-    """)
-
-    html_content.append(f"<h1>ChatIndex Export</h1>")
-    html_content.append(f"<p>Generated: {datetime.now().isoformat()}</p>")
-
-    # Documents section
-    html_content.append("<h2>Documents</h2>")
-    for doc in documents:
-        html_content.append('<div class="document">')
-        html_content.append(f"<h3>{sanitize_text(doc.get('filename', 'Unknown'))}</h3>")
-        html_content.append(f"<p><strong>ID:</strong> <code>{doc.get('doc_id', 'N/A')}</code></p>")
-        html_content.append(f"<p><strong>Uploaded:</strong> {doc.get('uploaded_at', 'N/A')}</p>")
-
-        if "metadata" in doc:
-            metadata = doc["metadata"]
-            if isinstance(metadata, dict):
-                for key, value in metadata.items():
-                    html_content.append(f"<p><strong>{key}:</strong> {value}</p>")
-
-        html_content.append("</div>")
-
-    # Chat history section
-    if chat_history:
-        html_content.append("<h2>Chat History</h2>")
-        for msg in chat_history:
-            role = msg.get("role", "unknown").lower()
-            css_class = "user" if role == "user" else "assistant"
-            msg_content = sanitize_text(msg.get("content", ""))
-            timestamp = msg.get("timestamp", "N/A")
-
-            html_content.append(f'<div class="message {css_class}">')
-            html_content.append(f"<strong>{role.upper()}</strong>")
-            html_content.append(f'<span class="timestamp"> ({timestamp})</span>')
-            html_content.append(f"<p>{msg_content}</p>")
-            html_content.append("</div>")
-
-    html_content.append("""
-    </body>
-    </html>
-    """)
-
-    # Write to file
-    with open(output_path, "w", encoding="utf-8") as f:
-        f.write("".join(html_content))
-
-    logger.info(f"Exported to HTML: {output_path}")
-    return str(output_path)
-
-
-def export_docx(
-    documents: List[Dict[str, Any]],
-    trees: List[Dict[str, Any]],
-    chat_history: List[Dict[str, Any]],
-    output_path: Optional[str] = None
-) -> str:
-    """
-    Export data to DOCX format.
-
-    Args:
-        documents: List of document metadata
-        trees: List of document trees
-        chat_history: List of chat messages
-        output_path: Optional custom output path
-
-    Returns:
-        Path to exported file
-    """
-    try:
-        from docx import Document
-        from docx.shared import Pt, RGBColor
-    except ImportError:
-        raise ImportError("python-docx not installed. Install with: pip install python-docx")
-
-    if output_path is None:
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        output_path = EXPORT_DIR / f"export_{timestamp}.docx"
-    else:
-        output_path = Path(output_path)
-
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    doc = Document()
-
-    # Title
-    doc.add_heading("ChatIndex Export", 0)
-    doc.add_paragraph(f"Generated: {datetime.now().isoformat()}")
-
-    # Documents section
-    doc.add_heading("Documents", level=1)
-    for document in documents:
-        doc.add_heading(sanitize_text(document.get("filename", "Unknown")), level=2)
-        doc.add_paragraph(f"ID: {document.get('doc_id', 'N/A')}")
-        doc.add_paragraph(f"Uploaded: {document.get('uploaded_at', 'N/A')}")
-
-        if "metadata" in document:
-            metadata = document["metadata"]
-            if isinstance(metadata, dict):
-                for key, value in metadata.items():
-                    doc.add_paragraph(f"{key}: {value}")
-
-    # Chat history section
-    if chat_history:
-        doc.add_heading("Chat History", level=1)
-        for msg in chat_history:
-            role = msg.get("role", "unknown").upper()
-            msg_content = sanitize_text(msg.get("content", ""))
-            timestamp = msg.get("timestamp", "N/A")
-
-            # Add role and timestamp as paragraph
-            p = doc.add_paragraph()
-            p.add_run(f"{role} ({timestamp})").bold = True
-            # Add message content
-            doc.add_paragraph(msg_content)
-
-    doc.save(output_path)
-    logger.info(f"Exported to DOCX: {output_path}")
-    return str(output_path)
+from app.database import list_documents, get_chat_history
 
 
 def export_data(
-    documents: List[Dict[str, Any]],
-    trees: List[Dict[str, Any]],
-    chat_history: List[Dict[str, Any]],
-    format_type: str = "markdown",
-    output_path: Optional[str] = None
-) -> str:
+    doc_ids: list[str],
+    format: str,
+    chat_history: Optional[list[dict]] = None,
+) -> Path:
     """
-    Export ChatIndex data in the specified format.
-
+    Main export entry point.
+    Collects data and exports to the specified format.
+    
     Args:
-        documents: List of document metadata
-        trees: List of document trees
-        chat_history: List of chat messages
-        format_type: Export format ("markdown", "html", "docx")
-        output_path: Optional custom output path
-
+        doc_ids: List of document IDs to export
+        format: Export format ('markdown', 'html', 'docx')
+        chat_history: Optional pre-filtered chat history
+        
     Returns:
-        Path to exported file
-
-    Raises:
-        ValueError: If format not supported
+        Path to the exported file
     """
-    format_type = format_type.lower()
-
-    if format_type == "markdown":
-        return export_markdown(documents, trees, chat_history, output_path)
-    elif format_type == "html":
-        return export_html(documents, trees, chat_history, output_path)
-    elif format_type == "docx":
-        return export_docx(documents, trees, chat_history, output_path)
+    data = _collect_data(doc_ids, chat_history)
+    
+    timestamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+    
+    if format.lower() == "markdown":
+        output_path = EXPORT_DIR / f"export_{timestamp}.md"
+        return _export_markdown(data, output_path)
+    elif format.lower() == "html":
+        output_path = EXPORT_DIR / f"export_{timestamp}.html"
+        return _export_html(data, output_path)
+    elif format.lower() == "docx":
+        output_path = EXPORT_DIR / f"export_{timestamp}.docx"
+        return _export_docx(data, output_path)
     else:
-        raise ValueError(f"Unsupported export format: {format_type}")
+        raise ValueError(f"Unsupported export format: {format}")
+
+
+def _collect_data(doc_ids: list[str], chat_history: Optional[list[dict]] = None) -> dict:
+    """Gather documents, trees, and chat history."""
+    all_docs = list_documents()
+    docs = [d for d in all_docs if d["doc_id"] in doc_ids]
+    
+    if chat_history is None:
+        chat_history = get_chat_history()
+    
+    return {
+        "documents": docs,
+        "chat_history": chat_history,
+        "export_date": datetime.utcnow().isoformat(),
+    }
+
+
+def _export_markdown(data: dict, output_path: Path) -> Path:
+    """Export data to markdown format."""
+    lines = []
+    
+    lines.append("# ChatIndex Export Report")
+    lines.append("")
+    lines.append(f"**Generated:** {datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S UTC')}")
+    lines.append("")
+    
+    # Document summaries
+    if data["documents"]:
+        lines.append("## Documents")
+        lines.append("")
+        
+        for doc in data["documents"]:
+            lines.append(f"### {doc['filename']}")
+            lines.append("")
+            
+            if doc.get("description"):
+                lines.append(f"**Description:** {doc['description']}")
+                lines.append("")
+            
+            if doc.get("doc_metadata"):
+                lines.append("**Metadata:**")
+                for key, value in doc["doc_metadata"].items():
+                    lines.append(f"- {key}: {value}")
+                lines.append("")
+            
+            if doc.get("tree_json"):
+                tree = doc["tree_json"]
+                lines.append(_format_tree_as_markdown(tree))
+                lines.append("")
+    
+    # Chat history
+    if data["chat_history"]:
+        lines.append("## Conversation")
+        lines.append("")
+        
+        for msg in data["chat_history"]:
+            role = msg["role"].upper()
+            lines.append(f"**{role}:**")
+            lines.append(f"> {msg['content']}")
+            lines.append("")
+            
+            if msg.get("doc_ids"):
+                sources = ", ".join(msg["doc_ids"])
+                lines.append(f"*Sources: {sources}*")
+                lines.append("")
+    
+    output_path.write_text("\n".join(lines), encoding="utf-8")
+    return output_path
+
+
+def _format_tree_as_markdown(tree: dict, level: int = 1) -> str:
+    """Recursively format tree as markdown."""
+    lines = []
+    
+    if tree.get("text"):
+        lines.append("#" * (level + 1) + " " + tree.get("title", "Untitled"))
+        lines.append("")
+        lines.append(tree["text"])
+        lines.append("")
+    
+    if tree.get("nodes"):
+        for node in tree["nodes"]:
+            lines.append(_format_tree_as_markdown(node, level + 1))
+    
+    return "\n".join(lines)
+
+
+def _export_html(data: dict, output_path: Path) -> Path:
+    """Export data to HTML format (styled, standalone)."""
+    html = []
+    
+    html.append("""<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ChatIndex Export</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #1a1a1a;
+            color: #e0e0e0;
+            line-height: 1.6;
+            padding: 20px;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: #2a2a2a;
+            border-radius: 8px;
+            padding: 40px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        }
+        h1 {
+            color: #4a9eff;
+            margin-bottom: 10px;
+            font-size: 2em;
+        }
+        h2 {
+            color: #6bb6ff;
+            margin-top: 30px;
+            margin-bottom: 15px;
+            font-size: 1.5em;
+            border-bottom: 2px solid #4a9eff;
+            padding-bottom: 8px;
+        }
+        h3 {
+            color: #8ac9ff;
+            margin-top: 20px;
+            margin-bottom: 10px;
+            font-size: 1.1em;
+        }
+        .meta {
+            color: #999;
+            font-size: 0.9em;
+            margin-bottom: 30px;
+        }
+        .document {
+            margin-bottom: 30px;
+            border-left: 4px solid #4a9eff;
+            padding-left: 15px;
+        }
+        .description {
+            font-style: italic;
+            color: #aaa;
+            margin: 10px 0;
+        }
+        .metadata {
+            background: #333;
+            padding: 10px;
+            border-radius: 4px;
+            font-size: 0.9em;
+            margin: 10px 0;
+        }
+        .metadata dt {
+            color: #6bb6ff;
+            font-weight: bold;
+        }
+        .metadata dd {
+            margin-left: 20px;
+            margin-bottom: 5px;
+        }
+        .chat-item {
+            margin: 20px 0;
+            padding: 15px;
+            border-radius: 6px;
+            background: #333;
+        }
+        .chat-role {
+            color: #4a9eff;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+        .chat-content {
+            color: #e0e0e0;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        .sources {
+            font-size: 0.85em;
+            color: #999;
+            margin-top: 8px;
+            font-style: italic;
+        }
+        .tree-content {
+            background: #1a1a1a;
+            padding: 15px;
+            border-radius: 4px;
+            margin: 10px 0;
+            font-family: 'Monaco', 'Menlo', monospace;
+            font-size: 0.9em;
+            overflow-x: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>ChatIndex Export Report</h1>
+        <div class="meta">Generated: """)
+    
+    html.append(datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC"))
+    html.append("</div>")
+    
+    # Documents
+    if data["documents"]:
+        html.append("<h2>Documents</h2>")
+        for doc in data["documents"]:
+            html.append(f'<div class="document">')
+            html.append(f'<h3>{doc["filename"]}</h3>')
+            
+            if doc.get("description"):
+                html.append(f'<div class="description">{doc["description"]}</div>')
+            
+            if doc.get("doc_metadata"):
+                html.append('<div class="metadata"><dl>')
+                for key, value in doc["doc_metadata"].items():
+                    html.append(f'<dt>{key}</dt><dd>{value}</dd>')
+                html.append('</dl></div>')
+            
+            if doc.get("tree_json"):
+                tree_str = json.dumps(doc["tree_json"], indent=2)
+                html.append(f'<div class="tree-content">{tree_str}</div>')
+            
+            html.append('</div>')
+    
+    # Chat history
+    if data["chat_history"]:
+        html.append("<h2>Conversation</h2>")
+        for msg in data["chat_history"]:
+            html.append('<div class="chat-item">')
+            html.append(f'<div class="chat-role">{msg["role"].upper()}</div>')
+            html.append(f'<div class="chat-content">{msg["content"]}</div>')
+            
+            if msg.get("doc_ids"):
+                sources = ", ".join(msg["doc_ids"])
+                html.append(f'<div class="sources">Sources: {sources}</div>')
+            
+            html.append('</div>')
+    
+    html.append("""    </div>
+</body>
+</html>""")
+    
+    output_path.write_text("\n".join(html), encoding="utf-8")
+    return output_path
+
+
+def _export_docx(data: dict, output_path: Path) -> Path:
+    """Export data to DOCX format using python-docx."""
+    try:
+        from docx import Document
+        from docx.shared import Pt, RGBColor, Inches
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+    except ImportError:
+        raise ImportError("python-docx not installed. Install with: pip install python-docx")
+    
+    doc = Document()
+    
+    # Title
+    title = doc.add_heading("ChatIndex Export Report", 0)
+    title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    
+    # Metadata
+    meta_para = doc.add_paragraph()
+    meta_run = meta_para.add_run(f"Generated: {datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S UTC')}")
+    meta_run.font.size = Pt(10)
+    meta_run.font.color.rgb = RGBColor(128, 128, 128)
+    
+    # Documents
+    if data["documents"]:
+        doc.add_heading("Documents", 1)
+        
+        for document in data["documents"]:
+            doc.add_heading(document["filename"], 2)
+            
+            if document.get("description"):
+                doc.add_paragraph(document["description"], style="Normal")
+            
+            if document.get("doc_metadata"):
+                doc.add_heading("Metadata", 3)
+                for key, value in document["doc_metadata"].items():
+                    doc.add_paragraph(f"{key}: {value}", style="List Bullet")
+            
+            if document.get("tree_json"):
+                doc.add_heading("Content Structure", 3)
+                tree_str = json.dumps(document["tree_json"], indent=2)
+                code_para = doc.add_paragraph(tree_str, style="Normal")
+                for run in code_para.runs:
+                    run.font.name = "Courier New"
+                    run.font.size = Pt(9)
+    
+    # Chat history
+    if data["chat_history"]:
+        doc.add_heading("Conversation", 1)
+        
+        for msg in data["chat_history"]:
+            role = msg["role"].upper()
+            heading = doc.add_heading(f"{role}", 3)
+            
+            doc.add_paragraph(msg["content"], style="Normal")
+            
+            if msg.get("doc_ids"):
+                sources = ", ".join(msg["doc_ids"])
+                sources_para = doc.add_paragraph(f"Sources: {sources}", style="Normal")
+                for run in sources_para.runs:
+                    run.font.italic = True
+                    run.font.size = Pt(9)
+    
+    doc.save(str(output_path))
+    return output_path

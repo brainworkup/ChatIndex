@@ -1,357 +1,263 @@
-"""
-Local document parser for multiple file types.
-Produces PageIndex-compatible tree dictionaries.
-"""
-
+"""Local document parsing for PDF, CSV, Markdown, QMD, TXT, JSON."""
+from __future__ import annotations
 import hashlib
 import json
-import logging
 import re
 from pathlib import Path
-from typing import Dict, Any, List, Optional
-
-logger = logging.getLogger(__name__)
+from typing import Optional
 
 
-def generate_local_doc_id(filename: str, file_hash: str) -> str:
-    """
-    Generate a unique local document ID.
-
-    Args:
-        filename: Original filename
-        file_hash: Hash of file content
-
-    Returns:
-        Unique document ID
-    """
-    # Use first 8 chars of hash + filename without extension
-    base_name = Path(filename).stem
-    short_hash = file_hash[:8]
-    return f"doc_{short_hash}_{base_name}"
-
-
-def calculate_file_hash(file_path: str) -> str:
-    """Calculate SHA256 hash of a file."""
-    sha256_hash = hashlib.sha256()
+def generate_local_doc_id(file_path: Path) -> str:
+    """Generate a local doc ID based on file SHA256 hash."""
     with open(file_path, "rb") as f:
-        for byte_block in iter(lambda: f.read(4096), b""):
-            sha256_hash.update(byte_block)
-    return sha256_hash.hexdigest()
+        file_hash = hashlib.sha256(f.read()).hexdigest()[:12]
+    return f"local-{file_hash}"
 
 
-def parse_pdf(file_path: str) -> Dict[str, Any]:
+def parse_document(file_path: Path) -> dict:
     """
-    Parse PDF file using PyMuPDF.
-
-    Args:
-        file_path: Path to PDF file
-
-    Returns:
-        PageIndex-compatible tree dict
+    Parse a document and return a PageIndex-compatible tree.
+    Routes to the appropriate parser based on file extension.
     """
+    suffix = file_path.suffix.lower()
+    
+    if suffix == ".pdf":
+        return parse_pdf(file_path)
+    elif suffix == ".csv":
+        return parse_csv(file_path)
+    elif suffix in (".md", ".qmd"):
+        return parse_markdown(file_path)
+    elif suffix == ".json":
+        return parse_json(file_path)
+    elif suffix == ".txt":
+        return parse_plaintext(file_path)
+    else:
+        raise ValueError(f"Unsupported file type: {suffix}")
+
+
+def parse_pdf(file_path: Path) -> dict:
+    """Parse PDF using PyMuPDF (fitz), creating one node per page."""
     try:
         import fitz
     except ImportError:
         raise ImportError("PyMuPDF not installed. Install with: pip install PyMuPDF")
-
-    try:
-        doc = fitz.open(file_path)
-        filename = Path(file_path).name
-
-        pages = []
-        full_text = ""
-
-        for page_num in range(len(doc)):
-            page = doc[page_num]
-            text = page.get_text()
-            full_text += text + "\n"
-
-            pages.append({
-                "page_number": page_num + 1,
-                "text": text[:1000]  # Store first 1000 chars per page
-            })
-
-        doc.close()
-
-        # Generate node_id
-        file_hash = calculate_file_hash(file_path)
-        node_id = generate_local_doc_id(filename, file_hash)
-
-        return {
-            "title": filename,
-            "node_id": node_id,
-            "page_index": 0,
-            "text": full_text[:5000],  # First 5000 chars as summary
-            "summary": full_text[:500],  # First 500 chars as summary
-            "pages": pages,
+    
+    doc = fitz.open(str(file_path))
+    nodes = []
+    
+    for page_num in range(len(doc)):
+        page = doc[page_num]
+        text = page.get_text()
+        
+        node = {
+            "title": f"Page {page_num + 1}",
+            "node_id": f"{page_num + 1:04d}",
+            "page_index": page_num,
+            "text": text.strip(),
+            "summary": "",
             "nodes": [],
-            "metadata": {
-                "type": "pdf",
-                "total_pages": len(doc),
-                "file_hash": file_hash
-            }
         }
+        nodes.append(node)
+    
+    doc.close()
+    
+    return {
+        "title": file_path.stem,
+        "node_id": "0000",
+        "page_index": 0,
+        "text": "",
+        "summary": "",
+        "nodes": nodes,
+    }
 
-    except Exception as e:
-        logger.error(f"Failed to parse PDF {file_path}: {e}")
-        raise
 
-
-def parse_csv(file_path: str) -> Dict[str, Any]:
+def parse_csv(file_path: Path) -> dict:
     """
-    Parse CSV file.
-
-    Args:
-        file_path: Path to CSV file
-
-    Returns:
-        PageIndex-compatible tree dict
+    Parse CSV with intelligent hierarchy detection.
+    Detects grouping columns (domain, scale, subtest, etc.) for neuropsych data.
     """
     try:
         import csv
     except ImportError:
         raise ImportError("csv module not available")
-
-    try:
-        filename = Path(file_path).name
-        file_hash = calculate_file_hash(file_path)
-        node_id = generate_local_doc_id(filename, file_hash)
-
-        rows = []
-        with open(file_path, "r", encoding="utf-8") as f:
-            reader = csv.DictReader(f)
-            for i, row in enumerate(reader):
-                rows.append(row)
-                if i > 100:  # Limit to first 100 rows for preview
-                    break
-
-        # Create summary
-        summary = f"CSV file with {len(rows)} rows. "
-        if rows:
-            summary += f"Columns: {', '.join(rows[0].keys())}"
-
-        full_text = json.dumps(rows[:50], indent=2)  # First 50 rows as JSON
-
+    
+    with open(file_path, "r", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        rows = list(reader)
+    
+    if not rows:
         return {
-            "title": filename,
-            "node_id": node_id,
+            "title": file_path.stem,
+            "node_id": "0000",
             "page_index": 0,
-            "text": full_text,
-            "summary": summary,
+            "text": "Empty CSV",
+            "summary": "",
             "nodes": [],
-            "metadata": {
-                "type": "csv",
-                "row_count": len(rows),
-                "file_hash": file_hash
-            }
         }
-
-    except Exception as e:
-        logger.error(f"Failed to parse CSV {file_path}: {e}")
-        raise
-
-
-def parse_markdown(file_path: str) -> Dict[str, Any]:
-    """
-    Parse Markdown file.
-
-    Args:
-        file_path: Path to Markdown file
-
-    Returns:
-        PageIndex-compatible tree dict
-    """
-    try:
-        filename = Path(file_path).name
-        file_hash = calculate_file_hash(file_path)
-        node_id = generate_local_doc_id(filename, file_hash)
-
-        with open(file_path, "r", encoding="utf-8") as f:
-            content = f.read()
-
-        # Extract headings as sections
-        heading_pattern = r"^(#+)\s+(.+)$"
-        headings = re.findall(heading_pattern, content, re.MULTILINE)
-
-        summary = content[:500]
-        if headings:
-            summary = f"Markdown document with {len(headings)} sections. "
-            summary += f"Sections: {', '.join(h[1] for h in headings[:5])}"
-
-        return {
-            "title": filename,
-            "node_id": node_id,
-            "page_index": 0,
-            "text": content,
-            "summary": summary,
-            "nodes": [],
-            "metadata": {
-                "type": "markdown",
-                "heading_count": len(headings),
-                "file_hash": file_hash
+    
+    # Detect grouping columns (common in neuropsych data)
+    potential_groupers = ["domain", "category", "scale", "subtest", "test", "section"]
+    grouping_col = None
+    
+    for col in potential_groupers:
+        if col in [h.lower() for h in rows[0].keys()]:
+            grouping_col = col
+            break
+    
+    nodes = []
+    
+    if grouping_col:
+        # Group by the detected column
+        groups = {}
+        for row in rows:
+            group_key = row.get(grouping_col, "Unknown")
+            if group_key not in groups:
+                groups[group_key] = []
+            groups[group_key].append(row)
+        
+        for group_name, group_rows in sorted(groups.items()):
+            row_texts = []
+            for row in group_rows:
+                row_texts.append(" | ".join(f"{k}: {v}" for k, v in row.items()))
+            
+            node = {
+                "title": str(group_name),
+                "node_id": f"{len(nodes) + 1:04d}",
+                "page_index": 0,
+                "text": "\n".join(row_texts),
+                "summary": "",
+                "nodes": [],
             }
-        }
-
-    except Exception as e:
-        logger.error(f"Failed to parse Markdown {file_path}: {e}")
-        raise
-
-
-def parse_qmd(file_path: str) -> Dict[str, Any]:
-    """
-    Parse Quarto Markdown file.
-
-    Args:
-        file_path: Path to QMD file
-
-    Returns:
-        PageIndex-compatible tree dict
-    """
-    try:
-        filename = Path(file_path).name
-        file_hash = calculate_file_hash(file_path)
-        node_id = generate_local_doc_id(filename, file_hash)
-
-        with open(file_path, "r", encoding="utf-8") as f:
-            content = f.read()
-
-        # Extract YAML frontmatter
-        yaml_match = re.match(r"^---\n(.*?)\n---", content, re.DOTALL)
-        yaml_content = yaml_match.group(1) if yaml_match else ""
-
-        summary = content[:500]
-        if yaml_content:
-            summary = f"Quarto document. YAML: {yaml_content[:200]}"
-
-        return {
-            "title": filename,
-            "node_id": node_id,
-            "page_index": 0,
-            "text": content,
-            "summary": summary,
-            "nodes": [],
-            "metadata": {
-                "type": "qmd",
-                "has_yaml": bool(yaml_match),
-                "file_hash": file_hash
-            }
-        }
-
-    except Exception as e:
-        logger.error(f"Failed to parse QMD {file_path}: {e}")
-        raise
-
-
-def parse_plaintext(file_path: str) -> Dict[str, Any]:
-    """
-    Parse plaintext file.
-
-    Args:
-        file_path: Path to text file
-
-    Returns:
-        PageIndex-compatible tree dict
-    """
-    try:
-        filename = Path(file_path).name
-        file_hash = calculate_file_hash(file_path)
-        node_id = generate_local_doc_id(filename, file_hash)
-
-        with open(file_path, "r", encoding="utf-8") as f:
-            content = f.read()
-
-        summary = content[:500]
-        line_count = len(content.split("\n"))
-
-        return {
-            "title": filename,
-            "node_id": node_id,
-            "page_index": 0,
-            "text": content,
-            "summary": summary,
-            "nodes": [],
-            "metadata": {
-                "type": "plaintext",
-                "line_count": line_count,
-                "file_hash": file_hash
-            }
-        }
-
-    except Exception as e:
-        logger.error(f"Failed to parse plaintext {file_path}: {e}")
-        raise
-
-
-def parse_json(file_path: str) -> Dict[str, Any]:
-    """
-    Parse JSON file.
-
-    Args:
-        file_path: Path to JSON file
-
-    Returns:
-        PageIndex-compatible tree dict
-    """
-    try:
-        filename = Path(file_path).name
-        file_hash = calculate_file_hash(file_path)
-        node_id = generate_local_doc_id(filename, file_hash)
-
-        with open(file_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-
-        # Pretty print for display
-        text = json.dumps(data, indent=2)
-        summary = text[:500]
-
-        return {
-            "title": filename,
-            "node_id": node_id,
-            "page_index": 0,
-            "text": text,
-            "summary": summary,
-            "nodes": [],
-            "metadata": {
-                "type": "json",
-                "is_array": isinstance(data, list),
-                "file_hash": file_hash
-            }
-        }
-
-    except Exception as e:
-        logger.error(f"Failed to parse JSON {file_path}: {e}")
-        raise
-
-
-def parse_document(file_path: str) -> Dict[str, Any]:
-    """
-    Parse document based on file extension.
-
-    Args:
-        file_path: Path to document file
-
-    Returns:
-        PageIndex-compatible tree dict
-
-    Raises:
-        ValueError: If file type not supported
-    """
-    path = Path(file_path)
-    suffix = path.suffix.lower()
-
-    logger.info(f"Parsing document: {path.name} ({suffix})")
-
-    if suffix == ".pdf":
-        return parse_pdf(file_path)
-    elif suffix == ".csv":
-        return parse_csv(file_path)
-    elif suffix == ".md":
-        return parse_markdown(file_path)
-    elif suffix == ".qmd":
-        return parse_qmd(file_path)
-    elif suffix == ".txt":
-        return parse_plaintext(file_path)
-    elif suffix == ".json":
-        return parse_json(file_path)
+            nodes.append(node)
     else:
-        raise ValueError(f"Unsupported file type: {suffix}")
+        # No grouping, each row as text
+        for idx, row in enumerate(rows):
+            row_text = " | ".join(f"{k}: {v}" for k, v in row.items())
+            node = {
+                "title": f"Row {idx + 1}",
+                "node_id": f"{idx + 1:04d}",
+                "page_index": 0,
+                "text": row_text,
+                "summary": "",
+                "nodes": [],
+            }
+            nodes.append(node)
+    
+    return {
+        "title": file_path.stem,
+        "node_id": "0000",
+        "page_index": 0,
+        "text": "",
+        "summary": "",
+        "nodes": nodes,
+    }
+
+
+def parse_markdown(file_path: Path) -> dict:
+    """
+    Parse Markdown, splitting by ATX headings (#, ##, ###, etc.)
+    and building a nested tree structure.
+    """
+    with open(file_path, "r", encoding="utf-8") as f:
+        content = f.read()
+    
+    # Split by headings: match lines starting with # (ATX style)
+    # Pattern: ^(#{1,6})\s+(.+)$
+    lines = content.split("\n")
+    
+    sections = []
+    current_section = None
+    current_level = 0
+    
+    for line in lines:
+        match = re.match(r"^(#{1,6})\s+(.+)$", line)
+        if match:
+            level = len(match.group(1))
+            title = match.group(2).strip()
+            
+            if current_section and current_level == level - 1:
+                # Subsection
+                current_section["nodes"].append({
+                    "title": title,
+                    "node_id": f"{len(sections):04d}",
+                    "page_index": 0,
+                    "text": "",
+                    "summary": "",
+                    "nodes": [],
+                })
+            else:
+                # New top-level section
+                if current_section:
+                    sections.append(current_section)
+                current_section = {
+                    "title": title,
+                    "node_id": f"{len(sections):04d}",
+                    "page_index": 0,
+                    "text": "",
+                    "summary": "",
+                    "nodes": [],
+                }
+                current_level = level
+        else:
+            # Content line
+            if current_section:
+                if current_section["text"]:
+                    current_section["text"] += "\n" + line
+                else:
+                    current_section["text"] = line
+    
+    if current_section:
+        sections.append(current_section)
+    
+    if not sections:
+        # No headings found, treat entire file as one node
+        return {
+            "title": file_path.stem,
+            "node_id": "0000",
+            "page_index": 0,
+            "text": content,
+            "summary": "",
+            "nodes": [],
+        }
+    
+    return {
+        "title": file_path.stem,
+        "node_id": "0000",
+        "page_index": 0,
+        "text": "",
+        "summary": "",
+        "nodes": sections,
+    }
+
+
+def parse_json(file_path: Path) -> dict:
+    """Parse JSON file, treating it as a single text node."""
+    with open(file_path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    
+    # Pretty-print for readability
+    text = json.dumps(data, indent=2)
+    
+    return {
+        "title": file_path.stem,
+        "node_id": "0000",
+        "page_index": 0,
+        "text": text,
+        "summary": "",
+        "nodes": [],
+    }
+
+
+def parse_plaintext(file_path: Path) -> dict:
+    """Parse plain text file as a single leaf node."""
+    with open(file_path, "r", encoding="utf-8") as f:
+        text = f.read()
+    
+    return {
+        "title": file_path.stem,
+        "node_id": "0000",
+        "page_index": 0,
+        "text": text,
+        "summary": "",
+        "nodes": [],
+    }

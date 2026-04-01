@@ -1,227 +1,195 @@
 .sidebar {
-  width: 240px;
-  background-color: var(--bg-secondary);
-  border-right: 1px solid var(--border-color);
+  width: 260px;
+  background: var(--bg-secondary);
+  border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  padding: 16px 0;
   overflow-y: auto;
-  height: 100vh;
+  overflow-x: hidden;
 }
 
-/* Logo */
+.sidebar-header {
+  padding: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
 .sidebar-logo {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 16px 16px;
-  margin-bottom: 8px;
-}
-
-.logo-icon {
-  color: var(--accent-primary);
-}
-
-.logo-text {
-  font-size: 1.1rem;
   font-weight: 700;
+  font-size: 16px;
   color: var(--text-primary);
-  letter-spacing: -0.5px;
+  margin-bottom: 0;
 }
 
-/* New Chat Button */
-.new-chat-btn {
+.sidebar-logo svg {
+  color: var(--accent);
+}
+
+.sidebar-new-chat {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  margin: 0 12px 16px 12px;
-  padding: 12px 16px;
-  background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-hover) 100%);
+  margin: 12px;
+  padding: 10px 16px;
+  background: var(--accent);
   color: white;
   border: none;
   border-radius: var(--radius-lg);
   font-weight: 600;
-  transition: all var(--transition-fast);
+  font-size: 14px;
   cursor: pointer;
-  box-shadow: 0 4px 6px rgba(99, 102, 241, 0.3);
+  transition: background 0.2s ease;
+  text-decoration: none;
 }
 
-.new-chat-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 12px rgba(99, 102, 241, 0.4);
+.sidebar-new-chat:hover {
+  background: var(--accent-hover);
 }
 
-.new-chat-btn:active {
-  transform: translateY(0);
-}
-
-/* Navigation */
 .sidebar-nav {
+  padding: 12px 8px;
   display: flex;
   flex-direction: column;
-  padding: 0 8px;
+  gap: 4px;
 }
 
-.nav-item {
+.sidebar-nav-item {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   padding: 10px 12px;
-  margin: 4px 0;
   color: var(--text-secondary);
   text-decoration: none;
   border-radius: var(--radius-md);
-  transition: all var(--transition-fast);
-  font-size: 0.95rem;
+  transition: all 0.2s ease;
+  cursor: pointer;
+  font-size: 14px;
 }
 
-.nav-item:hover {
-  background-color: var(--bg-tertiary);
+.sidebar-nav-item:hover {
+  background: var(--bg-hover);
   color: var(--text-primary);
 }
 
-.nav-item.active {
-  background: linear-gradient(90deg, var(--accent-primary) 0%, transparent 100%);
-  color: var(--accent-primary);
+.sidebar-nav-item.active {
+  background: var(--accent-muted);
+  color: var(--accent);
 }
 
-.nav-item svg {
-  flex-shrink: 0;
-}
-
-/* Divider */
 .sidebar-divider {
   height: 1px;
-  background-color: var(--border-color);
-  margin: 12px 0;
+  background: var(--border);
+  margin: 8px 0;
 }
 
-/* Sidebar Section */
 .sidebar-section {
+  padding: 0 8px;
   flex: 1;
   overflow-y: auto;
-  padding: 0 8px;
 }
 
-.section-header {
+.sidebar-section-header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  width: 100%;
+  justify-content: space-between;
   padding: 10px 12px;
   color: var(--text-muted);
-  background: none;
-  border: none;
-  font-size: 0.8rem;
+  font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  border: none;
+  background: none;
   cursor: pointer;
-  transition: color var(--transition-fast);
+  transition: color 0.2s ease;
 }
 
-.section-header:hover {
+.sidebar-section-header:hover {
   color: var(--text-secondary);
 }
 
 .chevron {
-  margin-left: auto;
-  transition: transform var(--transition-normal);
+  transition: transform 0.2s ease;
 }
 
-.chevron.expanded {
+.chevron.open {
   transform: rotate(180deg);
 }
 
-/* Chat List */
-.chat-list {
+.sidebar-chat-list {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin-top: 8px;
+  padding: 8px 0;
 }
 
-.chat-item {
+.sidebar-chat-item {
   display: flex;
   align-items: center;
-  padding: 8px 12px;
-  margin: 2px 0;
+  gap: 10px;
+  padding: 10px 12px;
   color: var(--text-secondary);
   text-decoration: none;
   border-radius: var(--radius-md);
-  transition: all var(--transition-fast);
-  font-size: 0.9rem;
-  border-left: 2px solid transparent;
+  transition: all 0.2s ease;
+  cursor: pointer;
+  font-size: 13px;
   overflow: hidden;
 }
 
-.chat-item:hover {
-  background-color: var(--bg-tertiary);
+.sidebar-chat-item:hover {
+  background: var(--bg-hover);
   color: var(--text-primary);
-  border-left-color: var(--accent-primary);
 }
 
-.chat-item.active {
-  background: linear-gradient(90deg, var(--accent-primary) 0%, transparent 100%);
-  color: var(--accent-primary);
-  border-left-color: var(--accent-primary);
+.sidebar-chat-item.active {
+  background: var(--accent-muted);
+  color: var(--accent);
+  font-weight: 500;
 }
 
-.chat-title {
-  white-space: nowrap;
+.sidebar-chat-item span {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.empty-state {
-  padding: 20px 12px;
-  text-align: center;
-  color: var(--text-muted);
-  font-size: 0.85rem;
-}
-
-/* Spacer */
-.sidebar-spacer {
-  flex: 1;
-  min-height: 20px;
-}
-
-/* Footer */
-.sidebar-footer-item {
+.sidebar-settings {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  margin: 4px 8px 0 8px;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin: 12px auto;
+  border: none;
+  background: var(--bg-tertiary);
   color: var(--text-secondary);
-  text-decoration: none;
   border-radius: var(--radius-md);
-  transition: all var(--transition-fast);
-  border-top: 1px solid var(--border-color);
-  margin-top: 12px;
-  padding-top: 12px;
+  cursor: pointer;
+  transition: all 0.2s ease;
 }
 
-.sidebar-footer-item:hover {
-  background-color: var(--bg-tertiary);
+.sidebar-settings:hover {
+  background: var(--bg-active);
   color: var(--text-primary);
 }
 
-.sidebar-footer-item.active {
-  color: var(--accent-primary);
-}
-
-/* Scrollbar */
+/* Scrollbar styling for sidebar */
 .sidebar::-webkit-scrollbar {
   width: 6px;
 }
 
+.sidebar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
 .sidebar::-webkit-scrollbar-thumb {
-  background: var(--border-color);
+  background: var(--bg-tertiary);
   border-radius: 3px;
 }
 
 .sidebar::-webkit-scrollbar-thumb:hover {
-  background: var(--text-muted);
+  background: var(--border-light);
 }

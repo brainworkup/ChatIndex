@@ -1,215 +1,182 @@
 .new-chat-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-primary);
+}
+
+.chat-content {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  background-color: var(--bg-primary);
   overflow-y: auto;
-}
-
-.new-chat-container {
-  display: flex;
-  flex-direction: column;
-  gap: 32px;
-  padding: 32px 40px;
-  max-width: 1200px;
-  margin: 0 auto;
-  width: 100%;
-  min-height: 100vh;
-}
-
-/* Header */
-.new-chat-header {
+  padding: 32px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
-  text-align: center;
-  padding: 16px 0;
 }
 
-.header-icon {
-  width: 64px;
-  height: 64px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-hover) 100%);
+.loading-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 64px 32px;
+  color: var(--text-secondary);
+}
+
+.spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+.chat-header {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: white;
-}
-
-.new-chat-header h1 {
-  margin: 0;
+  gap: 12px;
+  margin-bottom: 32px;
   color: var(--text-primary);
-  font-size: 1.8rem;
 }
 
-.header-subtitle {
-  color: var(--text-secondary);
-  font-size: 1rem;
-  margin: 0;
-}
-
-/* Documents Section */
-.documents-section {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.section-title {
-  font-size: 1.1rem;
+.chat-header h1 {
+  font-size: 24px;
   font-weight: 600;
-  color: var(--text-primary);
   margin: 0;
+}
+
+.chat-header svg {
+  color: var(--accent);
 }
 
 .documents-grid {
+  width: 100%;
+  max-width: 800px;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
   gap: 16px;
+  margin-bottom: 32px;
 }
 
-/* Upload Section */
-.upload-section {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.upload-dropzone {
-  border: 2px dashed var(--border-light);
-  border-radius: var(--radius-lg);
-  padding: 40px;
+.empty-state {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  background-color: var(--bg-secondary);
-  transition: all var(--transition-normal);
-  cursor: pointer;
+  gap: 16px;
+  padding: 64px 32px;
+  color: var(--text-muted);
+  text-align: center;
+  width: 100%;
+  max-width: 400px;
 }
 
-.upload-dropzone:hover {
-  border-color: var(--accent-primary);
-  background-color: var(--bg-tertiary);
+.empty-state svg {
+  color: var(--text-dim);
 }
 
-.upload-dropzone.dragging {
-  border-color: var(--accent-primary);
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.1) 0%, rgba(99, 102, 241, 0.05) 100%);
-  box-shadow: 0 0 0 1px var(--accent-primary);
-}
-
-.upload-icon {
-  color: var(--accent-primary);
-  opacity: 0.8;
-}
-
-.upload-text {
+.empty-state h2 {
+  font-size: 18px;
+  color: var(--text-secondary);
   margin: 0;
-  color: var(--text-primary);
-  font-size: 1rem;
 }
 
-.upload-link {
-  background: none;
-  border: none;
-  color: var(--accent-primary);
-  text-decoration: underline;
+.empty-state p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.upload-zone {
+  width: 100%;
+  max-width: 400px;
+  padding: 32px;
+  border: 2px dashed var(--border-light);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
   cursor: pointer;
-  padding: 0;
-  font-size: inherit;
-  transition: color var(--transition-fast);
+  transition: all 0.2s ease;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  text-align: center;
 }
 
-.upload-link:hover {
-  color: var(--accent-hover);
+.upload-zone:hover {
+  border-color: var(--accent);
+  background: var(--bg-hover);
+  color: var(--accent);
+}
+
+.upload-zone p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.upload-zone p strong {
+  color: var(--text-primary);
 }
 
 .upload-hint {
-  margin: 0;
+  font-size: 12px;
   color: var(--text-muted);
-  font-size: 0.85rem;
 }
 
-.hidden-input {
-  display: none;
+.upload-zone:hover .upload-hint {
+  color: var(--text-secondary);
 }
 
-.upload-progress {
-  height: 4px;
-  background-color: var(--bg-tertiary);
-  border-radius: 2px;
-  overflow: hidden;
-  margin-top: 8px;
-}
-
-.progress-bar {
-  height: 100%;
-  background: linear-gradient(90deg, var(--accent-primary) 0%, var(--accent-hover) 100%);
-  transition: width var(--transition-normal);
-  border-radius: 2px;
-}
-
-/* Spacer */
-.spacer {
-  flex: 1;
-  min-height: 40px;
-}
-
-/* Chat Input Section */
-.chat-input-section {
-  padding-top: 16px;
-  border-top: 1px solid var(--border-color);
-  margin-top: auto;
-}
-
-.input-form {
+.chat-input-area {
+  padding: 16px 32px 24px;
+  background: var(--bg-primary);
+  border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 
-.chat-input {
+.input-container {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  max-width: 800px;
+  margin: 0 auto;
   width: 100%;
-  min-height: 48px;
-  max-height: 200px;
-  padding: 12px 16px;
-  background-color: var(--bg-tertiary);
-  border: 1px solid var(--border-color);
+}
+
+.input-textarea {
+  flex: 1;
+  padding: 10px 14px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   color: var(--text-primary);
-  font-family: inherit;
-  font-size: 0.95rem;
+  font-family: var(--font-sans);
+  font-size: 14px;
   resize: none;
-  transition: all var(--transition-fast);
+  max-height: 120px;
+  min-height: 40px;
+  line-height: 1.4;
+  transition: all 0.2s ease;
 }
 
-.chat-input:focus {
+.input-textarea:hover {
+  border-color: var(--border-light);
+}
+
+.input-textarea:focus {
   outline: none;
-  border-color: var(--accent-primary);
+  border-color: var(--accent);
+  background: var(--bg-hover);
   box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
 }
 
-.chat-input::placeholder {
-  color: var(--text-muted);
-}
-
-.chat-input:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.input-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.selection-info {
-  font-size: 0.9rem;
+.input-textarea::placeholder {
   color: var(--text-muted);
 }
 
@@ -220,18 +187,21 @@
   width: 40px;
   height: 40px;
   padding: 0;
-  background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-hover) 100%);
-  color: white;
+  background: var(--accent);
   border: none;
   border-radius: var(--radius-md);
+  color: white;
   cursor: pointer;
-  transition: all var(--transition-fast);
-  box-shadow: 0 2px 4px rgba(99, 102, 241, 0.3);
+  transition: all 0.2s ease;
+  flex-shrink: 0;
 }
 
 .send-button:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 8px rgba(99, 102, 241, 0.4);
+  background: var(--accent-hover);
+}
+
+.send-button:active:not(:disabled) {
+  transform: scale(0.95);
 }
 
 .send-button:disabled {
@@ -239,32 +209,48 @@
   cursor: not-allowed;
 }
 
-@media (max-width: 1024px) {
-  .new-chat-container {
-    padding: 24px 24px;
-    gap: 24px;
-  }
-
-  .documents-grid {
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  }
+.selected-count {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+  width: 100%;
+  max-width: 800px;
+  margin: 0 auto;
 }
 
-@media (max-width: 768px) {
-  .new-chat-container {
-    padding: 16px;
-    gap: 20px;
-  }
+/* Scrollbar styling */
+.chat-content::-webkit-scrollbar {
+  width: 6px;
+}
 
-  .new-chat-header h1 {
-    font-size: 1.4rem;
+.chat-content::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.chat-content::-webkit-scrollbar-thumb {
+  background: var(--bg-tertiary);
+  border-radius: 3px;
+}
+
+.chat-content::-webkit-scrollbar-thumb:hover {
+  background: var(--border-light);
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .chat-content {
+    padding: 16px;
   }
 
   .documents-grid {
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    grid-template-columns: 1fr;
   }
 
-  .upload-dropzone {
-    padding: 24px;
+  .chat-input-area {
+    padding: 12px 16px 16px;
+  }
+
+  .input-container {
+    max-width: 100%;
   }
 }

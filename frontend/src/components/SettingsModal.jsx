@@ -1,145 +1,156 @@
-import React, { useState, useEffect } from 'react';
-import { X, Check } from 'lucide-react';
-import apiClient from '../api/client';
-import '../styles/SettingsModal.css';
+import { useState, useEffect } from 'react'
+import { X } from 'lucide-react'
+import apiClient from '../api/client'
+import '../styles/SettingsModal.css'
 
-const SettingsModal = ({ isOpen, onClose }) => {
+function SettingsModal({ onClose }) {
   const [settings, setSettings] = useState({
     provider: 'ollama',
-    model: '',
-    api_key: '',
-    base_url: 'http://localhost:11434',
-  });
-  const [status, setStatus] = useState('idle');
-  const [message, setMessage] = useState('');
+    baseUrl: 'http://localhost:11434',
+    modelName: 'llama2',
+    apiKey: '',
+  })
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [saved, setSaved] = useState(false)
 
   useEffect(() => {
-    if (isOpen) {
-      loadSettings();
-    }
-  }, [isOpen]);
+    loadSettings()
+  }, [])
 
   const loadSettings = async () => {
     try {
-      const data = await apiClient.getSettings();
-      setSettings({
-        provider: data.provider || 'ollama',
-        model: data.openai?.model || data.anthropic?.model || data.ollama?.model || data.lm_studio?.model || '',
-        api_key: '',
-        base_url: data.ollama?.base_url || data.lm_studio?.base_url || 'http://localhost:11434',
-      });
+      const data = await apiClient.getSettings()
+      setSettings(data)
+      setLoading(false)
     } catch (err) {
-      setMessage('Failed to load settings');
+      console.error('Failed to load settings:', err)
+      setLoading(false)
     }
-  };
+  }
 
   const handleChange = (field, value) => {
-    setSettings((prev) => ({ ...prev, [field]: value }));
-  };
+    setSettings((prev) => ({ ...prev, [field]: value }))
+    setSaved(false)
+  }
 
   const handleSave = async () => {
-    setStatus('saving');
     try {
-      await apiClient.updateSettings(settings);
-      setStatus('success');
-      setMessage('Settings saved');
-      setTimeout(() => {
-        setStatus('idle');
-        onClose();
-      }, 1500);
+      setError(null)
+      await apiClient.updateSettings(settings)
+      setSaved(true)
+      setTimeout(() => setSaved(false), 2000)
     } catch (err) {
-      setStatus('error');
-      setMessage('Failed to save settings');
+      setError(err.message)
     }
-  };
+  }
 
-  if (!isOpen) return null;
+  const handleBackdropClick = (e) => {
+    if (e.target === e.currentTarget) {
+      onClose()
+    }
+  }
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Escape') {
+      onClose()
+    }
+  }
+
+  useEffect(() => {
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [])
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+    <div className="settings-overlay" onClick={handleBackdropClick}>
+      <div className="settings-modal">
         <div className="modal-header">
           <h2>LLM Settings</h2>
-          <button className="modal-close" onClick={onClose}>
+          <button
+            className="modal-close"
+            onClick={onClose}
+            title="Close settings"
+          >
             <X size={20} />
           </button>
         </div>
 
-        <div className="modal-body">
-          <div className="form-group">
-            <label>Provider</label>
-            <select
-              value={settings.provider}
-              onChange={(e) => handleChange('provider', e.target.value)}
-              className="form-input"
-            >
-              <option value="ollama">Ollama</option>
-              <option value="lm-studio">LM Studio</option>
-              <option value="openai">OpenAI</option>
-              <option value="anthropic">Anthropic</option>
-            </select>
-          </div>
-
-          <div className="form-group">
-            <label>Model</label>
-            <input
-              type="text"
-              value={settings.model}
-              onChange={(e) => handleChange('model', e.target.value)}
-              placeholder="e.g., mistral, gpt-4"
-              className="form-input"
-            />
-          </div>
-
-          {settings.provider !== 'openai' && settings.provider !== 'anthropic' && (
+        {loading ? (
+          <div className="modal-loading">Loading settings...</div>
+        ) : (
+          <form className="modal-form">
             <div className="form-group">
-              <label>Base URL</label>
+              <label>Provider</label>
+              <select
+                value={settings.provider}
+                onChange={(e) => handleChange('provider', e.target.value)}
+              >
+                <option value="ollama">Ollama</option>
+                <option value="lm-studio">LM Studio</option>
+                <option value="openai">OpenAI</option>
+                <option value="anthropic">Anthropic</option>
+              </select>
+            </div>
+
+            {settings.provider !== 'anthropic' && (
+              <div className="form-group">
+                <label>Base URL</label>
+                <input
+                  type="text"
+                  value={settings.baseUrl}
+                  onChange={(e) => handleChange('baseUrl', e.target.value)}
+                  placeholder="http://localhost:11434"
+                />
+              </div>
+            )}
+
+            {(settings.provider === 'openai' ||
+              settings.provider === 'anthropic') && (
+              <div className="form-group">
+                <label>API Key</label>
+                <input
+                  type="password"
+                  value={settings.apiKey}
+                  onChange={(e) => handleChange('apiKey', e.target.value)}
+                  placeholder="Enter your API key"
+                />
+              </div>
+            )}
+
+            <div className="form-group">
+              <label>Model Name</label>
               <input
                 type="text"
-                value={settings.base_url}
-                onChange={(e) => handleChange('base_url', e.target.value)}
-                placeholder="http://localhost:11434"
-                className="form-input"
+                value={settings.modelName}
+                onChange={(e) => handleChange('modelName', e.target.value)}
+                placeholder="llama2"
               />
             </div>
-          )}
 
-          {(settings.provider === 'openai' || settings.provider === 'anthropic') && (
-            <div className="form-group">
-              <label>API Key</label>
-              <input
-                type="password"
-                value={settings.api_key}
-                onChange={(e) => handleChange('api_key', e.target.value)}
-                placeholder="Your API key"
-                className="form-input"
-              />
-            </div>
-          )}
-
-          {message && (
-            <div className={`status-message ${status}`}>
-              {status === 'success' && <Check size={16} />}
-              {message}
-            </div>
-          )}
-        </div>
+            {error && <div className="form-error">{error}</div>}
+            {saved && <div className="form-success">Settings saved</div>}
+          </form>
+        )}
 
         <div className="modal-footer">
-          <button className="btn-secondary" onClick={onClose}>
+          <button
+            className="btn btn-secondary"
+            onClick={onClose}
+          >
             Cancel
           </button>
           <button
-            className="btn-primary"
+            className="btn btn-primary"
             onClick={handleSave}
-            disabled={status === 'saving'}
+            disabled={loading}
           >
-            {status === 'saving' ? 'Saving...' : 'Save Settings'}
+            Save Changes
           </button>
         </div>
       </div>
     </div>
-  );
-};
+  )
+}
 
-export default SettingsModal;
+export default SettingsModal

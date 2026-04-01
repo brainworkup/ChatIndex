@@ -1,41 +1,46 @@
-"""
-FastAPI application for ChatIndex backend.
-Provides REST API for document management, chat, and tree-based retrieval.
-"""
-
+"""FastAPI application for ChatIndex."""
+from __future__ import annotations
 import logging
-from typing import List, Optional, Dict, Any
-from uuid import uuid4
+from typing import Optional
+from pathlib import Path
+import hashlib
+
 from fastapi import FastAPI, UploadFile, File, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-import tempfile
-import os
 
-from app.config import APP_HOST, APP_PORT, get_llm_config, ensure_directories
-from app.database import (
-    init_db, add_document, list_documents, get_document, delete_document,
-    store_tree, get_tree, save_message, get_chat_history, clear_chat_history
+from app.config import (
+    APP_HOST,
+    APP_PORT,
+    UPLOAD_DIR,
+    SUPPORTED_EXTENSIONS,
+    get_llm_config,
 )
-from app.local_parser import parse_document
+from app.database import (
+    init_db,
+    add_document,
+    list_documents,
+    get_document,
+    delete_document,
+    store_tree,
+    get_tree,
+    save_message,
+    get_chat_history,
+    clear_chat_history,
+)
+from app.local_parser import parse_document, generate_local_doc_id
 from app.llm_provider import call_llm
 from app.export import export_data
 
-# Setup logging
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
-)
+
+# Configure logging
+logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# Initialize FastAPI app
-app = FastAPI(
-    title="ChatIndex API",
-    description="REST API for document management and tree-based chat retrieval",
-    version="1.0.0"
-)
+# Create FastAPI app
+app = FastAPI(title="ChatIndex API", version="1.0.0")
 
-# Add CORS middleware (allow all origins for development)
+# CORS middleware for development
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -44,145 +49,189 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Initialize database on startup
-@app.on_event("startup")
-async def startup():
-    """Initialize application on startup."""
-    logger.info("Starting ChatIndex API...")
-    ensure_directories()
-    init_db()
-    logger.info("ChatIndex API started successfully")
 
-
-# Request/Response models
-class ChatRequest(BaseModel):
-    doc_ids: List[str]
-    message: str
-    conversation_id: Optional[str] = None
-
-
-class SettingsUpdate(BaseModel):
-    provider: str
-    model: Optional[str] = None
-    api_key: Optional[str] = None
-
-
-class ExportRequest(BaseModel):
-    doc_ids: List[str]
-    format: str = "markdown"  # "markdown", "html", "docx"
-
-
+# Pydantic models
 class DocumentResponse(BaseModel):
     doc_id: str
     filename: str
     uploaded_at: str
-    tree_ready: bool
+    tree_ready: int
+    description: str
 
 
-class ChatMessage(BaseModel):
-    role: str
-    content: str
-    timestamp: str
+class ChatRequest(BaseModel):
+    doc_ids: list[str]
+    message: str
 
 
-# Health endpoint
+class ChatResponse(BaseModel):
+    answer: str
+    sources: list[str]
+
+
+class SettingsRequest(BaseModel):
+    provider: Optional[str] = None
+    model: Optional[str] = None
+    api_key: Optional[str] = None
+    base_url: Optional[str] = None
+
+
+class ExportRequest(BaseModel):
+    doc_ids: list[str]
+    format: str  # markdown, html, docx
+
+
+# Helper functions
+def _extract_relevant_chunks(query: str, trees: list[dict], top_k: int = 6) -> list[dict]:
+    """
+    Extract relevant chunks from trees using keyword-based scoring.
+    Returns list of dicts with 'text', 'doc_id', and 'score'.
+    """
+    query_words = set(query.lower().split())
+    chunks = []
+    
+    def extract_from_tree(tree: dict, doc_id: str) -> None:
+        """Recursively extract chunks from tree."""
+        if tree.get("text"):
+            # Score based on keyword overlap
+            text_words = set(tree["text"].lower().split())
+            overlap = len(query_words & text_words)
+            
+            if overlap > 0:
+                chunks.append({
+                    "text": tree["text"],
+                    "doc_id": doc_id,
+                    "score": overlap,
+                    "title": tree.get("title", ""),
+                })
+        
+        if tree.get("nodes"):
+            for node in tree["nodes"]:
+                extract_from_tree(node, doc_id)
+    
+    for tree_dict in trees:
+        if tree_dict.get("tree"):
+            extract_from_tree(tree_dict["tree"], tree_dict.get("doc_id", ""))
+    
+    # Sort by score and return top_k
+    chunks.sort(key=lambda x: x["score"], reverse=True)
+    return chunks[:top_k]
+
+
+def _build_context(chunks: list[dict]) -> str:
+    """Build context string from chunks with citations."""
+    if not chunks:
+        return ""
+    
+    lines = ["Context from documents:\n"]
+    for chunk in chunks:
+        lines.append(f"From {chunk['doc_id']} ({chunk['title']}):")
+        lines.append(chunk["text"][:500] + ("..." if len(chunk["text"]) > 500 else ""))
+        lines.append("")
+    
+    return "\n".join(lines)
+
+
+# Startup event
+@app.on_event("startup")
+async def startup():
+    """Initialize database on startup."""
+    init_db()
+    config = get_llm_config()
+    logger.info(f"ChatIndex API started. LLM Provider: {config['provider']}")
+
+
+# Routes
 @app.get("/api/health")
 async def health_check():
-    """Check API health status."""
-    return {
-        "status": "healthy",
-        "service": "ChatIndex API",
-        "version": "1.0.0"
-    }
+    """Health check endpoint."""
+    return {"status": "ok"}
 
 
-# Document endpoints
 @app.post("/api/documents/upload")
-async def upload_documents(files: List[UploadFile] = File(...)):
-    """
-    Upload and process multiple documents.
-
-    Args:
-        files: List of files to upload
-
-    Returns:
-        List of processing results for each file
-    """
+async def upload_documents(files: list[UploadFile] = File(...)):
+    """Upload one or more documents."""
     results = []
-
+    
     for file in files:
-        try:
-            # Save uploaded file to temp location
-            with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(file.filename)[1]) as tmp:
-                content = await file.read()
-                tmp.write(content)
-                tmp_path = tmp.name
-
-            try:
-                # Parse document
-                tree = parse_document(tmp_path)
-                doc_id = tree["node_id"]
-
-                # Add to database
-                from app.local_parser import calculate_file_hash
-                file_hash = calculate_file_hash(tmp_path)
-
-                add_document(
-                    doc_id=doc_id,
-                    filename=file.filename,
-                    file_hash=file_hash,
-                    metadata=tree.get("metadata", {})
-                )
-
-                # Store tree
-                store_tree(doc_id, tree)
-
-                results.append({
-                    "filename": file.filename,
-                    "doc_id": doc_id,
-                    "status": "success",
-                    "message": "Document uploaded and processed"
-                })
-
-                logger.info(f"Successfully processed: {file.filename}")
-
-            finally:
-                # Clean up temp file
-                if os.path.exists(tmp_path):
-                    os.unlink(tmp_path)
-
-        except Exception as e:
-            logger.error(f"Failed to process {file.filename}: {e}")
+        # Validate file type
+        suffix = Path(file.filename).suffix.lower()
+        if suffix not in SUPPORTED_EXTENSIONS:
             results.append({
                 "filename": file.filename,
                 "status": "error",
-                "message": str(e)
+                "message": f"Unsupported file type: {suffix}",
             })
-
-    return {
-        "uploaded": len([r for r in results if r["status"] == "success"]),
-        "failed": len([r for r in results if r["status"] == "error"]),
-        "results": results
-    }
+            continue
+        
+        try:
+            # Save file
+            file_path = UPLOAD_DIR / file.filename
+            content = await file.read()
+            
+            with open(file_path, "wb") as f:
+                f.write(content)
+            
+            # Generate doc_id and hash
+            file_hash = hashlib.sha256(content).hexdigest()[:12]
+            doc_id = generate_local_doc_id(file_path)
+            
+            # Parse document
+            tree = parse_document(file_path)
+            
+            # Store in database
+            add_document(doc_id, file.filename, file_hash)
+            store_tree(doc_id, tree)
+            
+            results.append({
+                "filename": file.filename,
+                "doc_id": doc_id,
+                "status": "success",
+            })
+        except Exception as e:
+            logger.error(f"Error uploading {file.filename}: {e}")
+            results.append({
+                "filename": file.filename,
+                "status": "error",
+                "message": str(e),
+            })
+    
+    return {"uploads": results}
 
 
 @app.get("/api/documents")
 async def list_all_documents():
-    """Get list of all uploaded documents."""
-    documents = list_documents()
+    """List all documents."""
+    docs = list_documents()
     return {
-        "count": len(documents),
-        "documents": documents
+        "documents": [
+            {
+                "doc_id": d["doc_id"],
+                "filename": d["filename"],
+                "uploaded_at": d["uploaded_at"],
+                "tree_ready": d["tree_ready"],
+                "description": d.get("description", ""),
+            }
+            for d in docs
+        ]
     }
 
 
 @app.get("/api/documents/{doc_id}")
 async def get_single_document(doc_id: str):
-    """Get details of a single document."""
+    """Get a single document."""
     doc = get_document(doc_id)
     if not doc:
-        raise HTTPException(status_code=404, detail=f"Document {doc_id} not found")
-    return doc
+        raise HTTPException(status_code=404, detail="Document not found")
+    
+    return {
+        "doc_id": doc["doc_id"],
+        "filename": doc["filename"],
+        "uploaded_at": doc["uploaded_at"],
+        "tree_ready": doc["tree_ready"],
+        "description": doc.get("description", ""),
+        "metadata": doc.get("doc_metadata", {}),
+    }
 
 
 @app.delete("/api/documents/{doc_id}")
@@ -190,263 +239,143 @@ async def delete_single_document(doc_id: str):
     """Delete a document."""
     success = delete_document(doc_id)
     if not success:
-        raise HTTPException(status_code=404, detail=f"Document {doc_id} not found")
-    return {"status": "deleted", "doc_id": doc_id}
+        raise HTTPException(status_code=404, detail="Document not found")
+    
+    return {"status": "deleted"}
 
 
 @app.get("/api/documents/{doc_id}/tree")
 async def get_document_tree(doc_id: str):
-    """Get the conversation tree for a document."""
+    """Get the parsed tree for a document."""
+    doc = get_document(doc_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    
     tree = get_tree(doc_id)
-    if tree is None:
-        raise HTTPException(status_code=404, detail=f"Tree for document {doc_id} not found")
-    return tree
+    if not tree:
+        raise HTTPException(status_code=404, detail="Tree not ready")
+    
+    return {"tree": tree}
 
 
-# Chat endpoints
 @app.post("/api/chat")
 async def chat(request: ChatRequest):
     """
-    Query documents and get AI response using tree-based retrieval.
-
-    Args:
-        doc_ids: List of document IDs to query
-        message: User's question
-
-    Returns:
-        AI response with source citations
+    Chat with documents.
+    1. Get trees for selected docs
+    2. Extract relevant chunks
+    3. Build context
+    4. Call LLM
+    5. Save messages
+    6. Return answer with sources
     """
     if not request.doc_ids:
-        raise HTTPException(status_code=400, detail="No documents specified")
-
-    if not request.message:
-        raise HTTPException(status_code=400, detail="Message cannot be empty")
-
-    try:
-        conversation_id = request.conversation_id or str(uuid4())
-
-        # Gather trees for selected documents
-        trees = []
-        for doc_id in request.doc_ids:
+        raise HTTPException(status_code=400, detail="No documents selected")
+    
+    # Fetch documents and trees
+    trees_data = []
+    for doc_id in request.doc_ids:
+        doc = get_document(doc_id)
+        if doc:
             tree = get_tree(doc_id)
             if tree:
-                trees.append(tree)
-
-        if not trees:
-            raise HTTPException(status_code=404, detail="No trees found for specified documents")
-
-        # Extract and rank relevant chunks
-        context_chunks = _extract_relevant_chunks(request.message, trees)
-
-        # Build system prompt with context
-        system_prompt = """You are a helpful assistant answering questions based on provided documents.
-Use the document content provided to answer the user's question.
-If you reference information from the documents, mention which document it came from."""
-
-        if context_chunks:
-            context = "\n\n".join([
-                f"Document: {chunk['source']}\n{chunk['text']}"
-                for chunk in context_chunks
-            ])
-            full_prompt = f"Context:\n{context}\n\nQuestion: {request.message}"
-        else:
-            full_prompt = request.message
-
-        # Get LLM response
-        response_text = await call_llm(
+                trees_data.append({"tree": tree, "doc_id": doc_id})
+    
+    if not trees_data:
+        raise HTTPException(status_code=400, detail="No valid documents found")
+    
+    # Extract relevant chunks
+    chunks = _extract_relevant_chunks(request.message, trees_data, top_k=6)
+    context = _build_context(chunks)
+    
+    # Build system prompt
+    system_prompt = """You are a helpful assistant analyzing documents. 
+Answer questions based on the provided context from the documents.
+If information is not in the context, say so clearly."""
+    
+    # Build full prompt
+    full_prompt = f"{context}\n\nUser question: {request.message}"
+    
+    # Call LLM
+    try:
+        answer = await call_llm(
             prompt=full_prompt,
+            temperature=0,
+            max_tokens=1024,
             system_prompt=system_prompt,
-            temperature=0.7,
-            max_tokens=1024
         )
-
-        # Save to chat history
-        save_message("user", request.message, conversation_id=conversation_id, doc_ids=request.doc_ids)
-        save_message("assistant", response_text, conversation_id=conversation_id, doc_ids=request.doc_ids)
-
-        return {
-            "conversation_id": conversation_id,
-            "message": response_text,
-            "doc_ids": request.doc_ids,
-            "citations": [{"source": chunk["source"]} for chunk in context_chunks],
-            "context_chunks": len(context_chunks),
-            "sources": [chunk["source"] for chunk in context_chunks]
-        }
-
     except Exception as e:
-        logger.error(f"Chat error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error(f"LLM error: {e}")
+        raise HTTPException(status_code=500, detail=f"LLM error: {str(e)}")
+    
+    # Save messages
+    save_message("user", request.message, doc_ids=request.doc_ids)
+    save_message("assistant", answer, doc_ids=request.doc_ids)
+    
+    # Prepare response
+    sources = [c["doc_id"] for c in chunks]
+    
+    return ChatResponse(answer=answer, sources=sources)
 
 
 @app.get("/api/chat/history")
-async def get_history(
-    doc_ids: Optional[str] = Query(None),
-    conversation_id: Optional[str] = Query(None)
-):
-    """
-    Get chat history, optionally filtered by document IDs.
-
-    Args:
-        doc_ids: Comma-separated list of document IDs to filter by
-
-    Returns:
-        Chat history messages
-    """
-    doc_id_list = None
+async def get_history(doc_ids: Optional[str] = Query(None)):
+    """Get chat history, optionally filtered by doc_ids."""
     if doc_ids:
-        doc_id_list = [d.strip() for d in doc_ids.split(",")]
-
-    history = get_chat_history(doc_id_list, conversation_id=conversation_id)
-    history_doc_ids = sorted(
-        {
-            doc_id
-            for message in history
-            for doc_id in message.get("doc_ids", [])
-        }
-    )
-    return {
-        "count": len(history),
-        "conversation_id": conversation_id,
-        "doc_ids": history_doc_ids,
-        "messages": history
-    }
+        doc_id_list = doc_ids.split(",")
+        history = get_chat_history(doc_ids=doc_id_list)
+    else:
+        history = get_chat_history()
+    
+    return {"history": history}
 
 
 @app.delete("/api/chat/history")
-async def clear_history():
+async def delete_history():
     """Clear all chat history."""
     clear_chat_history()
     return {"status": "cleared"}
 
 
-# Settings endpoints
 @app.get("/api/settings")
 async def get_settings():
-    """Get current LLM provider configuration."""
+    """Get current settings (no secrets)."""
     return {"config": get_llm_config()}
 
 
 @app.put("/api/settings")
-async def update_settings(settings: SettingsUpdate):
-    """
-    Update LLM provider settings at runtime.
-    Note: This would require updating environment variables or config.
-    """
-    # In a real implementation, this would update config dynamically
-    logger.info(f"Settings update requested: {settings.provider}")
-    return {
-        "status": "acknowledged",
-        "message": "Settings updates require application restart to take effect"
-    }
+async def update_settings(request: SettingsRequest):
+    """Update settings (placeholder — real implementation would update .env)."""
+    # In production, this would update environment or config file
+    logger.info(f"Settings update requested: {request}")
+    return {"status": "acknowledged", "note": "Settings update not yet implemented"}
 
 
-# Export endpoints
 @app.post("/api/export")
 async def export_documents(request: ExportRequest):
-    """
-    Export documents and chat data.
-
-    Args:
-        doc_ids: List of document IDs to export
-        format: Export format ("markdown", "html", "docx")
-
-    Returns:
-        File path of exported data
-    """
+    """Export documents in specified format."""
     if not request.doc_ids:
-        raise HTTPException(status_code=400, detail="No documents specified")
-
-    try:
-        # Gather documents and trees
-        documents = []
-        trees = []
-
-        for doc_id in request.doc_ids:
-            doc = get_document(doc_id)
-            if doc:
-                documents.append(doc)
-                tree = get_tree(doc_id)
-                if tree:
-                    trees.append(tree)
-
-        if not documents:
-            raise HTTPException(status_code=404, detail="No documents found")
-
-        # Get chat history for these documents
-        chat_history = get_chat_history(request.doc_ids)
-
-        # Export data
-        export_path = export_data(
-            documents=documents,
-            trees=trees,
-            chat_history=chat_history,
-            format_type=request.format
+        raise HTTPException(status_code=400, detail="No documents selected")
+    
+    valid_formats = ["markdown", "html", "docx"]
+    if request.format.lower() not in valid_formats:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid format. Must be one of: {', '.join(valid_formats)}"
         )
-
+    
+    try:
+        output_path = export_data(request.doc_ids, request.format)
         return {
-            "status": "exported",
-            "format": request.format,
-            "file_path": export_path,
-            "documents_count": len(documents)
+            "status": "success",
+            "filename": output_path.name,
+            "path": str(output_path),
         }
-
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         logger.error(f"Export error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=f"Export error: {str(e)}")
 
 
-# Helper functions
-def _extract_relevant_chunks(query: str, trees: List[Dict[str, Any]], top_k: int = 3) -> List[Dict[str, str]]:
-    """
-    Extract relevant chunks from document trees using keyword overlap scoring.
-
-    Args:
-        query: User's question
-        trees: List of document trees
-        top_k: Number of top chunks to return
-
-    Returns:
-        List of relevant chunks with source information
-    """
-    chunks = []
-    query_words = set(query.lower().split())
-
-    # Flatten tree structure and extract text chunks
-    def extract_chunks_from_tree(tree: Dict, source: str):
-        """Recursively extract text chunks from tree."""
-        if "text" in tree:
-            # Calculate relevance score based on keyword overlap
-            tree_words = set(tree.get("text", "").lower().split())
-            overlap = len(query_words & tree_words)
-            if overlap > 0:
-                chunks.append({
-                    "text": tree.get("text", "")[:500],  # Limit to 500 chars
-                    "source": source,
-                    "score": overlap
-                })
-
-        # Process child nodes
-        for node in tree.get("nodes", []):
-            extract_chunks_from_tree(node, source)
-
-    # Extract chunks from all trees
-    for i, tree in enumerate(trees):
-        source_name = tree.get("title", f"Document {i+1}")
-        extract_chunks_from_tree(tree, source_name)
-
-    # Sort by score and return top k
-    chunks.sort(key=lambda x: x["score"], reverse=True)
-    return chunks[:top_k]
-
-
-# Run application
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(
-        "app.main:app",
-        host=APP_HOST,
-        port=APP_PORT,
-        reload=False
-    )
+    uvicorn.run(app, host=APP_HOST, port=APP_PORT)

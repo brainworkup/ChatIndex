@@ -1,7 +1,38 @@
 *.md
 !README.md
-__pycache__
+__pycache__/
 example*
 test*
-docs
+docs/
 .env
+
+# OS files
+.DS_Store
+
+# IDE / editor
+.history/
+.vscode/
+.cursor/
+
+# Agent workspaces
+app.claude/
+app.codex/
+frontend.claude/
+frontend.codex/
+.omx/
+
+# Node
+node_modules/
+frontend/node_modules/
+
+# Build artifacts
+frontend/dist/
+
+# Database
+*.db
+
+# Python
+*.pyc
+*.egg-info/
+.venv/
+venv/

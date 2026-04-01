@@ -1,156 +1,230 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useParams } from 'react-router-dom';
-import { Send, Loader, Plus } from 'lucide-react';
-import ChatBubble from '../components/ChatBubble';
-import apiClient from '../api/client';
-import '../styles/ChatView.css';
+import { useState, useEffect, useRef } from 'react'
+import { useParams, useSearchParams } from 'react-router-dom'
+import { Send, Download, ChevronDown } from 'lucide-react'
+import ChatBubble from '../components/ChatBubble'
+import apiClient from '../api/client'
+import '../styles/ChatView.css'
 
-const ChatView = () => {
-  const { chatId } = useParams();
-  const [messages, setMessages] = useState([]);
-  const [input, setInput] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [selectedDocs, setSelectedDocs] = useState([]);
-  const messagesEndRef = useRef(null);
+function ChatView() {
+  const { chatId } = useParams()
+  const [searchParams] = useSearchParams()
+  const [messages, setMessages] = useState([])
+  const [input, setInput] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [waiting, setWaiting] = useState(false)
+  const [documents, setDocuments] = useState([])
+  const [exportOpen, setExportOpen] = useState(false)
+  const messagesEndRef = useRef(null)
+  const textareaRef = useRef(null)
+
+  const docIds = searchParams.get('docs')?.split(',') || []
 
   useEffect(() => {
-    if (chatId) {
-      loadChat();
+    loadChatHistory()
+    loadDocuments()
+  }, [docIds])
+
+  useEffect(() => {
+    scrollToBottom()
+  }, [messages])
+
+  const loadChatHistory = async () => {
+    try {
+      const data = await apiClient.getChatHistory(docIds)
+      setMessages(data.messages || [])
+      setLoading(false)
+    } catch (err) {
+      console.error('Failed to load chat history:', err)
+      setLoading(false)
     }
-  }, [chatId]);
+  }
 
-  useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
+  const loadDocuments = async () => {
+    try {
+      const data = await apiClient.fetchDocuments()
+      const filtered = data.filter((doc) => docIds.includes(doc.id))
+      setDocuments(filtered)
+    } catch (err) {
+      console.error('Failed to load documents:', err)
+    }
+  }
 
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }
 
-  const loadChat = async () => {
-    try {
-      const history = await apiClient.getChatHistory(chatId);
-      setMessages(history.messages || []);
-      setSelectedDocs(history.doc_ids || []);
-    } catch (err) {
-      console.error('Failed to load chat:', err);
+  const handleTextareaInput = () => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto'
+      textareaRef.current.style.height = `${Math.min(
+        textareaRef.current.scrollHeight,
+        120,
+      )}px`
     }
-  };
+  }
 
-  const handleSendMessage = async (e) => {
-    e.preventDefault();
-    if (!input.trim()) return;
+  const handleSendMessage = async () => {
+    if (!input.trim() || waiting) return
 
-    const userMessage = { role: 'user', content: input };
-    setMessages((prev) => [...prev, userMessage]);
-    setInput('');
-    setIsLoading(true);
+    const userMessage = input.trim()
+    setInput('')
+    setWaiting(true)
+
+    // Add user message immediately
+    setMessages((prev) => [
+      ...prev,
+      { role: 'user', content: userMessage, timestamp: new Date().toLocaleTimeString() },
+    ])
 
     try {
-      const response = await apiClient.sendMessage(selectedDocs, input, chatId);
-      const assistantMessage = {
-        role: 'assistant',
-        content: response.message,
-        citations: response.citations || [],
-        thinking_time: response.thinking_time,
-      };
-      setMessages((prev) => [...prev, assistantMessage]);
+      const response = await apiClient.sendMessage(docIds, userMessage)
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          content: response.response,
+          sources: response.sources,
+          timestamp: new Date().toLocaleTimeString(),
+        },
+      ])
     } catch (err) {
-      const errorMessage = {
-        role: 'assistant',
-        content: 'Sorry, there was an error processing your message.',
-      };
-      setMessages((prev) => [...prev, errorMessage]);
+      console.error('Failed to send message:', err)
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          content: `Error: ${err.message}`,
+          timestamp: new Date().toLocaleTimeString(),
+        },
+      ])
     } finally {
-      setIsLoading(false);
+      setWaiting(false)
     }
-  };
+  }
 
-  const handleInputChange = (e) => {
-    const textarea = e.target;
-    setInput(textarea.value);
-    textarea.style.height = 'auto';
-    textarea.style.height = Math.min(textarea.scrollHeight, 200) + 'px';
-  };
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' && e.ctrlKey) {
+      handleSendMessage()
+    }
+  }
+
+  const handleExport = async (format) => {
+    try {
+      const blob = await apiClient.exportReport(docIds, format)
+      const url = window.URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `chat-export.${format === 'markdown' ? 'md' : format}`
+      document.body.appendChild(a)
+      a.click()
+      window.URL.revokeObjectURL(url)
+      document.body.removeChild(a)
+      setExportOpen(false)
+    } catch (err) {
+      console.error('Export failed:', err)
+    }
+  }
 
   return (
     <div className="chat-view">
-      {/* Top Bar */}
-      <div className="chat-topbar">
-        <div className="topbar-content">
+      <div className="chat-top-bar">
+        <div className="top-bar-left">
           <h2>Chat</h2>
-          {selectedDocs.length > 0 && (
-            <div className="selected-docs">
-              <span className="docs-label">Documents:</span>
-              {selectedDocs.map((doc) => (
-                <span key={doc} className="doc-badge">
-                  {doc}
-                </span>
-              ))}
-            </div>
-          )}
+          <div className="doc-badges">
+            {documents.map((doc) => (
+              <span key={doc.id} className="doc-badge">
+                {doc.name}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div className="top-bar-right">
+          <div className="export-dropdown">
+            <button
+              className="export-button"
+              onClick={() => setExportOpen(!exportOpen)}
+            >
+              <Download size={18} />
+              Export
+              <ChevronDown size={16} />
+            </button>
+            {exportOpen && (
+              <div className="export-menu">
+                <button onClick={() => handleExport('markdown')}>
+                  Markdown
+                </button>
+                <button onClick={() => handleExport('html')}>
+                  HTML
+                </button>
+                <button onClick={() => handleExport('docx')}>
+                  Word (DOCX)
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Messages Area */}
       <div className="messages-container">
-        {messages.length === 0 ? (
-          <div className="empty-state">
+        {loading ? (
+          <div className="loading-state">
+            <div className="spinner" />
+            <p>Loading conversation...</p>
+          </div>
+        ) : messages.length === 0 ? (
+          <div className="empty-chat">
             <h3>Start a conversation</h3>
-            <p>Select documents and ask a question to begin</p>
+            <p>Ask questions about the selected documents</p>
           </div>
         ) : (
           <div className="messages-list">
             {messages.map((msg, idx) => (
               <ChatBubble
                 key={idx}
-                message={msg.content}
-                isUser={msg.role === 'user'}
-                citations={msg.citations}
+                role={msg.role}
+                content={msg.content}
+                timestamp={msg.timestamp}
+                sources={msg.sources}
               />
             ))}
-            {isLoading && (
-              <div className="loading-indicator">
-                <Loader size={20} className="spinner" />
-              <span>Thinking...</span>
-            </div>
-          )}
+            {waiting && (
+              <div className="thinking-indicator">
+                <div className="dot" />
+                <div className="dot" />
+                <div className="dot" />
+              </div>
+            )}
             <div ref={messagesEndRef} />
           </div>
         )}
       </div>
 
-      {/* Chat Input Area */}
       <div className="chat-input-area">
-        <form onSubmit={handleSendMessage} className="input-form">
+        <div className="input-container">
           <textarea
+            ref={textareaRef}
             value={input}
-            onChange={handleInputChange}
-            placeholder="Ask a question about your documents..."
-            className="chat-textarea"
-            disabled={isLoading}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+            onInput={handleTextareaInput}
+            placeholder="Ask a question..."
+            className="input-textarea"
+            rows={1}
+            disabled={waiting}
           />
-          <div className="input-footer">
-            <button
-              type="button"
-              className="btn-add-docs"
-              title="Add more documents"
-            >
-              <Plus size={16} />
-              Add Documents
-            </button>
-            <button
-              type="submit"
-              className="btn-send"
-              disabled={isLoading || !input.trim()}
-            >
-              <Send size={18} />
-            </button>
-          </div>
-        </form>
+          <button
+            className="send-button"
+            onClick={handleSendMessage}
+            disabled={!input.trim() || waiting}
+            title="Send (Ctrl+Enter)"
+          >
+            <Send size={18} />
+          </button>
+        </div>
       </div>
     </div>
-  );
-};
+  )
+}
 
-export default ChatView;
+export default ChatView

@@ -1,1 +1,0 @@
-"""ChatIndex FastAPI Backend Application"""

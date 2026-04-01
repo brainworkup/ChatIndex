@@ -1,86 +1,58 @@
-import React, { useState } from 'react';
-import ReactMarkdown from 'react-markdown';
-import RemarkGfm from 'remark-gfm';
-import { Copy, Check, FileText } from 'lucide-react';
-import '../styles/ChatBubble.css';
+import { useState } from 'react'
+import { Copy, Check, Brain } from 'lucide-react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import '../styles/ChatBubble.css'
 
-const ChatBubble = ({ message, isUser, citations = [] }) => {
-  const [copied, setCopied] = useState(false);
+function ChatBubble({ role, content, timestamp, sources }) {
+  const [copied, setCopied] = useState(false)
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(message);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
+    navigator.clipboard.writeText(content)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
 
-  if (isUser) {
+  if (role === 'user') {
     return (
-      <div className="chat-bubble user-bubble">
-        <div className="bubble-content">
-          {message}
+      <div className="chat-bubble-wrapper user">
+        <div className="chat-bubble user-bubble">
+          <div className="bubble-content">{content}</div>
+          {timestamp && <div className="bubble-timestamp">{timestamp}</div>}
         </div>
       </div>
-    );
+    )
   }
 
   return (
-    <div className="chat-bubble assistant-bubble">
-      <div className="bubble-avatar">A</div>
-      <div className="bubble-main">
-        <div className="bubble-content">
-          <ReactMarkdown 
-            remarkPlugins={[RemarkGfm]}
-            components={{
-              code: ({ node, inline, className, children, ...props }) => {
-                const match = /language-(\w+)/.exec(className || '');
-                return !inline && match ? (
-                  <pre className="code-block">
-                    <code className={className} {...props}>
-                      {children}
-                    </code>
-                  </pre>
-                ) : (
-                  <code className="inline-code" {...props}>
-                    {children}
-                  </code>
-                );
-              },
-              table: ({ children }) => (
-                <table className="markdown-table">{children}</table>
-              ),
-            }}
-          >
-            {message}
-          </ReactMarkdown>
+    <div className="chat-bubble-wrapper assistant">
+      <div className="assistant-avatar">
+        <Brain size={20} />
+      </div>
+      <div className="chat-bubble assistant-bubble">
+        <div className="bubble-content markdown-content">
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
         </div>
-        
-        {citations.length > 0 && (
-          <div className="bubble-citations">
-            {citations.map((citation, idx) => (
-              <span key={idx} className="citation-badge">
-                <FileText size={12} />
-                {citation}
+        {timestamp && <div className="bubble-timestamp">{timestamp}</div>}
+        {sources && sources.length > 0 && (
+          <div className="bubble-sources">
+            {sources.map((source, idx) => (
+              <span key={idx} className="source-badge">
+                {source}
               </span>
             ))}
           </div>
         )}
-        
-        <div className="bubble-actions">
-          <button 
-            onClick={handleCopy}
-            className="action-button"
-            title="Copy message"
-          >
-            {copied ? (
-              <Check size={16} />
-            ) : (
-              <Copy size={16} />
-            )}
-          </button>
-        </div>
       </div>
+      <button
+        className="copy-button"
+        onClick={handleCopy}
+        title="Copy message"
+      >
+        {copied ? <Check size={16} /> : <Copy size={16} />}
+      </button>
     </div>
-  );
-};
+  )
+}
 
-export default ChatBubble;
+export default ChatBubble

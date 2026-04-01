@@ -1,62 +1,38 @@
-import React from 'react';
-import { FileText, Trash2 } from 'lucide-react';
-import '../styles/DocumentCard.css';
+import { FileText } from 'lucide-react'
+import '../styles/DocumentCard.css'
 
-const DocumentCard = ({ 
-  document, 
-  isSelected, 
-  onSelect, 
-  onDelete,
-  showCheckbox = true,
-  showActions = false 
-}) => {
+function DocumentCard({ doc, selected, onToggle }) {
   return (
-    <div className={`document-card ${isSelected ? 'selected' : ''}`}>
-      <div className="card-thumbnail">
-        <FileText size={48} className="pdf-icon" />
-      </div>
-      
-      {showCheckbox && (
+    <div
+      className={`document-card ${selected ? 'selected' : ''}`}
+      onClick={() => onToggle(doc.id)}
+    >
+      <div className="card-checkbox">
         <input
           type="checkbox"
-          className="card-checkbox"
-          checked={isSelected}
-          onChange={onSelect}
+          checked={selected}
+          onChange={() => onToggle(doc.id)}
+          onClick={(e) => e.stopPropagation()}
         />
-      )}
+      </div>
+
+      <div className="card-icon-area">
+        <FileText size={32} />
+      </div>
 
       <div className="card-content">
-        <div className="card-header">
-          <h3 className="card-title">{document.filename}</h3>
-          <span className="card-badge">
-            {document.metadata?.file_type || 'Document'} · {document.metadata?.page_count || 0} pages
-          </span>
-        </div>
-        
-        {document.description && (
-          <p className="card-description">{document.description}</p>
+        <h3 className="card-filename">{doc.name}</h3>
+        {doc.description && (
+          <p className="card-description">{doc.description}</p>
         )}
-        
         <div className="card-meta">
-          <span className="meta-item">
-            Uploaded {document.uploaded_at ? new Date(document.uploaded_at).toLocaleDateString() : 'recently'}
+          <span className="card-badge">
+            {doc.type?.toUpperCase() || 'PDF'} / {doc.pages || '?'} Pages
           </span>
         </div>
       </div>
-
-      {showActions && (
-        <div className="card-actions">
-          <button
-            onClick={onDelete}
-            className="action-delete"
-            title="Delete document"
-          >
-            <Trash2 size={16} />
-          </button>
-        </div>
-      )}
     </div>
-  );
-};
+  )
+}
 
-export default DocumentCard;
+export default DocumentCard

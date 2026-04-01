@@ -1,220 +1,212 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Send, Upload, FileText } from 'lucide-react';
-import DocumentCard from '../components/DocumentCard';
-import apiClient from '../api/client';
-import '../styles/NewChatView.css';
+import { useState, useEffect, useRef } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Send, Upload, FileText } from 'lucide-react'
+import DocumentCard from '../components/DocumentCard'
+import apiClient from '../api/client'
+import '../styles/NewChatView.css'
 
-const NewChatView = () => {
-  const [searchParams] = useSearchParams();
-  const [documents, setDocuments] = useState([]);
-  const [selectedDocs, setSelectedDocs] = useState(new Set());
-  const [input, setInput] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
-  const fileInputRef = useRef(null);
-  const dragOverRef = useRef(false);
+function NewChatView() {
+  const navigate = useNavigate()
+  const [documents, setDocuments] = useState([])
+  const [selectedDocs, setSelectedDocs] = useState(new Set())
+  const [message, setMessage] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [uploading, setUploading] = useState(false)
+  const fileInputRef = useRef(null)
+  const textareaRef = useRef(null)
 
   useEffect(() => {
-    loadDocuments();
-  }, []);
+    loadDocuments()
+  }, [])
 
   const loadDocuments = async () => {
     try {
-      const docs = await apiClient.fetchDocuments();
-      setDocuments(docs);
-      const initialDocs = searchParams.get('docs');
-      if (initialDocs) {
-        setSelectedDocs(new Set(initialDocs.split(',').filter(Boolean)));
-      }
+      const data = await apiClient.fetchDocuments()
+      setDocuments(data)
+      setLoading(false)
     } catch (err) {
-      console.error('Failed to load documents:', err);
+      console.error('Failed to load documents:', err)
+      setLoading(false)
     }
-  };
+  }
 
-  const toggleDocumentSelection = (docId) => {
+  const toggleDocument = (docId) => {
     setSelectedDocs((prev) => {
-      const newSet = new Set(prev);
+      const newSet = new Set(prev)
       if (newSet.has(docId)) {
-        newSet.delete(docId);
+        newSet.delete(docId)
       } else {
-        newSet.add(docId);
+        newSet.add(docId)
       }
-      return newSet;
-    });
-  };
+      return newSet
+    })
+  }
 
-  const handleUpload = async (files) => {
-    if (!files.length) return;
+  const handleSendMessage = async () => {
+    if (!message.trim() || selectedDocs.size === 0) return
 
-    setUploadProgress(50);
+    const docIds = Array.from(selectedDocs)
     try {
-      await apiClient.uploadDocuments(Array.from(files));
-      await loadDocuments();
-      setUploadProgress(100);
-      setTimeout(() => setUploadProgress(0), 1000);
+      await apiClient.sendMessage(docIds, message)
+      navigate(`/chat/new?docs=${docIds.join(',')}`, {
+        state: { initialMessage: message },
+      })
     } catch (err) {
-      console.error('Upload failed:', err);
-      setUploadProgress(0);
+      console.error('Failed to send message:', err)
     }
-  };
+  }
 
-  const handleFilesSelected = (e) => {
-    handleUpload(e.target.files);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' && e.ctrlKey) {
+      handleSendMessage()
     }
-  };
+  }
+
+  const handleUploadClick = () => {
+    fileInputRef.current?.click()
+  }
+
+  const handleFileSelect = async (e) => {
+    const files = Array.from(e.target.files || [])
+    if (files.length === 0) return
+
+    setUploading(true)
+    try {
+      await apiClient.uploadDocuments(files)
+      await loadDocuments()
+    } catch (err) {
+      console.error('Upload failed:', err)
+    } finally {
+      setUploading(false)
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ''
+      }
+    }
+  }
 
   const handleDragOver = (e) => {
-    e.preventDefault();
-    dragOverRef.current = true;
-  };
+    e.preventDefault()
+    e.stopPropagation()
+  }
 
-  const handleDragLeave = (e) => {
-    e.preventDefault();
-    dragOverRef.current = false;
-  };
-
-  const handleDrop = (e) => {
-    e.preventDefault();
-    dragOverRef.current = false;
-    handleUpload(e.dataTransfer.files);
-  };
-
-  const handleSendMessage = async (e) => {
-    e.preventDefault();
-    if (!input.trim() || selectedDocs.size === 0 || isLoading) return;
-
-    setIsLoading(true);
-    try {
-      const response = await apiClient.sendMessage(
-        Array.from(selectedDocs),
-        input
-      );
-      window.location.href = `/chat/${response.conversation_id}`;
-    } catch (err) {
-      console.error('Failed to send message:', err);
-      setIsLoading(false);
+  const handleDropZoneDrop = (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const files = Array.from(e.dataTransfer?.files || [])
+    if (fileInputRef.current) {
+      const dataTransfer = new DataTransfer()
+      files.forEach((file) => dataTransfer.items.add(file))
+      fileInputRef.current.files = dataTransfer.files
+      handleFileSelect({ target: { files: dataTransfer.files } })
     }
-  };
+  }
 
-  const handleInputChange = (e) => {
-    const textarea = e.target;
-    setInput(textarea.value);
-    textarea.style.height = 'auto';
-    textarea.style.height = Math.min(textarea.scrollHeight, 200) + 'px';
-  };
+  const handleTextareaInput = () => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto'
+      textareaRef.current.style.height = `${Math.min(
+        textareaRef.current.scrollHeight,
+        120,
+      )}px`
+    }
+  }
 
   return (
     <div className="new-chat-view">
-      <div className="new-chat-container">
-        {/* Header */}
-        <div className="new-chat-header">
-          <div className="header-icon">
-            <FileText size={28} />
+      <div className="chat-content">
+        {loading ? (
+          <div className="loading-state">
+            <div className="spinner" />
+            <p>Loading documents...</p>
           </div>
-          <h1>Select documents to start</h1>
-          <p className="header-subtitle">
-            Choose one or more documents to ask questions about
-          </p>
-        </div>
-
-        {/* Documents Grid */}
-        {documents.length > 0 && (
-          <div className="documents-section">
-            <h2 className="section-title">Your Documents</h2>
-            <div className="documents-grid">
-              {documents.map((doc) => (
-                <DocumentCard
-                  key={doc.doc_id}
-                  document={doc}
-                  isSelected={selectedDocs.has(doc.doc_id)}
-                  onSelect={() => toggleDocumentSelection(doc.doc_id)}
-                  showCheckbox={true}
-                />
-              ))}
+        ) : (
+          <>
+            <div className="chat-header">
+              <FileText size={24} />
+              <h1>Select documents to start</h1>
             </div>
+
+            {documents.length > 0 ? (
+              <div className="documents-grid">
+                {documents.map((doc) => (
+                  <DocumentCard
+                    key={doc.id}
+                    doc={doc}
+                    selected={selectedDocs.has(doc.id)}
+                    onToggle={toggleDocument}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="empty-state">
+                <Upload size={48} />
+                <h2>No documents yet</h2>
+                <p>Upload your first document to get started</p>
+              </div>
+            )}
+
+            <div
+              className="upload-zone"
+              onClick={handleUploadClick}
+              onDragOver={handleDragOver}
+              onDrop={handleDropZoneDrop}
+            >
+              <Upload size={24} />
+              <p>
+                <strong>Upload Documents</strong>
+              </p>
+              <p className="upload-hint">
+                Drag and drop files here, or click to browse
+              </p>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                onChange={handleFileSelect}
+                style={{ display: 'none' }}
+                accept=".pdf,.doc,.docx,.txt"
+              />
+            </div>
+          </>
+        )}
+      </div>
+
+      <div className="chat-input-area">
+        <div className="input-container">
+          <textarea
+            ref={textareaRef}
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            onKeyDown={handleKeyDown}
+            onInput={handleTextareaInput}
+            placeholder="Ask a question..."
+            className="input-textarea"
+            rows={1}
+          />
+          <button
+            className="send-button"
+            onClick={handleSendMessage}
+            disabled={
+              !message.trim() || selectedDocs.size === 0 || uploading
+            }
+            title={
+              selectedDocs.size === 0
+                ? 'Select documents first'
+                : 'Send (Ctrl+Enter)'
+            }
+          >
+            <Send size={18} />
+          </button>
+        </div>
+        {selectedDocs.size > 0 && (
+          <div className="selected-count">
+            {selectedDocs.size} document{selectedDocs.size !== 1 ? 's' : ''}{' '}
+            selected
           </div>
         )}
-
-        {/* Upload Area */}
-        <div className="upload-section">
-          <h2 className="section-title">
-            {documents.length > 0 ? 'Add more documents' : 'No documents yet'}
-          </h2>
-          <div
-            className={`upload-dropzone ${dragOverRef.current ? 'dragging' : ''}`}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-          >
-            <Upload size={32} className="upload-icon" />
-            <p className="upload-text">
-              Drag and drop documents here, or
-              <button
-                type="button"
-                className="upload-link"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                click to select
-              </button>
-            </p>
-            <p className="upload-hint">
-              Supported: PDF, DOCX, TXT (Max 100MB per file)
-            </p>
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept=".pdf,.docx,.txt"
-              onChange={handleFilesSelected}
-              className="hidden-input"
-            />
-          </div>
-
-          {uploadProgress > 0 && uploadProgress < 100 && (
-            <div className="upload-progress">
-              <div
-                className="progress-bar"
-                style={{ width: `${uploadProgress}%` }}
-              ></div>
-            </div>
-          )}
-        </div>
-
-        {/* Spacer */}
-        <div className="spacer"></div>
-
-        {/* Chat Input */}
-        <div className="chat-input-section">
-          <form onSubmit={handleSendMessage} className="input-form">
-            <textarea
-              value={input}
-              onChange={handleInputChange}
-              placeholder="Ask a question about your documents..."
-              className="chat-input"
-              disabled={isLoading || selectedDocs.size === 0}
-            />
-            <div className="input-footer">
-              <span className="selection-info">
-                {selectedDocs.size > 0
-                  ? `${selectedDocs.size} document${selectedDocs.size !== 1 ? 's' : ''} selected`
-                  : 'Select documents to begin'}
-              </span>
-              <button
-                type="submit"
-                className="send-button"
-                disabled={isLoading || !input.trim() || selectedDocs.size === 0}
-              >
-                <Send size={18} />
-              </button>
-            </div>
-          </form>
-        </div>
       </div>
     </div>
-  );
-};
+  )
+}
 
-export default NewChatView;
+export default NewChatView

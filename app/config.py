@@ -1,98 +1,61 @@
-"""
-Configuration management for ChatIndex backend.
-Loads configuration from environment variables and provides defaults.
-"""
-
+"""Application configuration — loaded from environment variables / .env file."""
+from __future__ import annotations
 import os
 from pathlib import Path
 from dotenv import load_dotenv
 
-# Load environment variables from .env file
-load_dotenv()
+load_dotenv(override=True)
 
-# Base directories
-BASE_DIR = Path(__file__).parent.parent
-DATA_DIR = BASE_DIR / "data"
-EXPORT_DIR = BASE_DIR / "exports"
-DB_PATH = BASE_DIR / "chat_index.db"
+# Paths
+BASE_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = Path(os.getenv("DATA_DIR", BASE_DIR / "data"))
+UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", DATA_DIR / "uploads"))
+EXPORT_DIR = Path(os.getenv("EXPORT_DIR", DATA_DIR / "exports"))
+DB_PATH = Path(os.getenv("DB_PATH", DATA_DIR / "chatindex.db"))
 
-# Server configuration
-APP_HOST = os.getenv("APP_HOST", "0.0.0.0")
-APP_PORT = int(os.getenv("APP_PORT", 8080))
-DEBUG = os.getenv("DEBUG", "false").lower() == "true"
+# Ensure directories exist
+for d in [DATA_DIR, UPLOAD_DIR, EXPORT_DIR]:
+    d.mkdir(parents=True, exist_ok=True)
 
-# Supported file extensions
-SUPPORTED_EXTENSIONS = {".pdf", ".csv", ".md", ".qmd", ".txt", ".json"}
+# Server
+APP_HOST: str = os.getenv("APP_HOST", "0.0.0.0")
+APP_PORT: int = int(os.getenv("APP_PORT", "8080"))
 
-# Anthropic configuration
-ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
-ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-5")
+# Supported file types
+SUPPORTED_EXTENSIONS: tuple[str, ...] = (".pdf", ".csv", ".md", ".qmd", ".txt", ".json")
 
-# OpenAI configuration
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
-OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
-OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
+# LLM Provider config
+LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "ollama").lower()
 
-# Ollama configuration
-OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434/v1")
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:7b-instruct")
-OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", 4096))
-OLLAMA_NUM_PREDICT = int(os.getenv("OLLAMA_NUM_PREDICT", 2048))
-OLLAMA_TEMPERATURE = float(os.getenv("OLLAMA_TEMPERATURE", 0.7))
+ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
+ANTHROPIC_MODEL: str = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-5")
 
-# LM Studio configuration
-LM_STUDIO_BASE_URL = os.getenv("LM_STUDIO_BASE_URL", "http://localhost:1234/v1")
-LM_STUDIO_MODEL = os.getenv("LM_STUDIO_MODEL", "local-model")
-LM_STUDIO_API_KEY = os.getenv("LM_STUDIO_API_KEY", "not-needed")
+OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
+OPENAI_MODEL: str = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+OPENAI_BASE_URL: str | None = os.getenv("OPENAI_BASE_URL", None)
 
-# Local-only PHI configuration
-PHI_LOCAL_ONLY = os.getenv("PHI_LOCAL_ONLY", "true").lower() == "true"
+OLLAMA_BASE_URL: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434/v1")
+OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "qwen2.5:7b-instruct")
+OLLAMA_NUM_CTX: int = int(os.getenv("OLLAMA_NUM_CTX", "8192"))
+OLLAMA_NUM_PREDICT: int = int(os.getenv("OLLAMA_NUM_PREDICT", "700"))
+OLLAMA_TEMPERATURE: float = float(os.getenv("OLLAMA_TEMPERATURE", "0"))
 
+LM_STUDIO_BASE_URL: str = os.getenv("LM_STUDIO_BASE_URL", "http://localhost:1234/v1")
+LM_STUDIO_MODEL: str = os.getenv("LM_STUDIO_MODEL", "")
+LM_STUDIO_API_KEY: str = os.getenv("LM_STUDIO_API_KEY", "not-needed")
 
-def _default_provider() -> str:
-    """Prefer a configured hosted provider before falling back to local runtimes."""
-    if OPENAI_API_KEY and OPENAI_API_KEY != "your-openai-key":
-        return "openai"
-    if ANTHROPIC_API_KEY and ANTHROPIC_API_KEY != "your-anthropic-key":
-        return "anthropic"
-    return "ollama"
-
-
-# LLM Provider configuration
-LLM_PROVIDER = os.getenv("LLM_PROVIDER", _default_provider()).lower()
+# Privacy
+PHI_LOCAL_ONLY: bool = os.getenv("PHI_LOCAL_ONLY", "true").lower() == "true"
 
 
 def get_llm_config() -> dict:
-    """Get current LLM provider configuration as a dictionary."""
-    config = {
+    """Return current LLM config (no secrets)."""
+    return {
         "provider": LLM_PROVIDER,
-        "anthropic": {
-            "model": ANTHROPIC_MODEL,
-            "has_api_key": bool(ANTHROPIC_API_KEY)
-        },
-        "openai": {
-            "model": OPENAI_MODEL,
-            "base_url": OPENAI_BASE_URL,
-            "has_api_key": bool(OPENAI_API_KEY)
-        },
-        "ollama": {
-            "base_url": OLLAMA_BASE_URL,
-            "model": OLLAMA_MODEL,
-            "num_ctx": OLLAMA_NUM_CTX,
-            "num_predict": OLLAMA_NUM_PREDICT,
-            "temperature": OLLAMA_TEMPERATURE
-        },
-        "lm_studio": {
-            "base_url": LM_STUDIO_BASE_URL,
-            "model": LM_STUDIO_MODEL,
-            "has_api_key": bool(LM_STUDIO_API_KEY)
-        },
-        "phi_local_only": PHI_LOCAL_ONLY
+        "anthropic_model": ANTHROPIC_MODEL,
+        "openai_model": OPENAI_MODEL,
+        "ollama_model": OLLAMA_MODEL,
+        "ollama_base_url": OLLAMA_BASE_URL,
+        "lm_studio_model": LM_STUDIO_MODEL,
+        "lm_studio_base_url": LM_STUDIO_BASE_URL,
     }
-    return config
-
-
-def ensure_directories():
-    """Create necessary directories if they don't exist."""
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    EXPORT_DIR.mkdir(parents=True, exist_ok=True)

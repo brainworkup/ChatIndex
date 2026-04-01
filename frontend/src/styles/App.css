@@ -1,8 +1,7 @@
-.app-layout {
-  width: 100%;
-  height: 100vh;
+.app-container {
   display: flex;
-  background-color: var(--bg-primary);
+  height: 100vh;
+  background: var(--bg-primary);
 }
 
 .app-main {
@@ -10,35 +9,5 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-}
-
-/* Global button styles */
-button {
-  font-family: inherit;
-  font-size: inherit;
-}
-
-/* Links */
-a {
-  text-decoration: none;
-}
-
-/* Focus visible for accessibility */
-*:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 2px;
-}
-
-/* Smooth page transitions */
-@keyframes pageEnter {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-.app-main > div {
-  animation: pageEnter 0.3s ease-out;
+  background: var(--bg-primary);
 }

@@ -1,217 +1,247 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Upload, Trash2, MessageSquare, Search, FileText, Loader } from 'lucide-react';
-import DocumentCard from '../components/DocumentCard';
-import apiClient from '../api/client';
-import '../styles/DocumentsView.css';
+import { useState, useEffect, useRef } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Upload, FileText, Trash2, MessageSquare, Search } from 'lucide-react'
+import apiClient from '../api/client'
+import '../styles/DocumentsView.css'
 
-const DocumentsView = () => {
-  const [documents, setDocuments] = useState([]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [uploadProgress, setUploadProgress] = useState(0);
-  const [isLoading, setIsLoading] = useState(false);
-  const fileInputRef = useRef(null);
-  const dragOverRef = useRef(false);
+function DocumentsView() {
+  const navigate = useNavigate()
+  const [documents, setDocuments] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [uploading, setUploading] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState(0)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [deleteConfirm, setDeleteConfirm] = useState(null)
+  const fileInputRef = useRef(null)
 
   useEffect(() => {
-    loadDocuments();
-  }, []);
+    loadDocuments()
+  }, [])
 
   const loadDocuments = async () => {
-    setIsLoading(true);
     try {
-      const docs = await apiClient.fetchDocuments();
-      setDocuments(docs);
+      const data = await apiClient.fetchDocuments()
+      setDocuments(data)
+      setLoading(false)
     } catch (err) {
-      console.error('Failed to load documents:', err);
+      console.error('Failed to load documents:', err)
+      setLoading(false)
+    }
+  }
+
+  const handleUploadClick = () => {
+    fileInputRef.current?.click()
+  }
+
+  const handleFileSelect = async (e) => {
+    const files = Array.from(e.target.files || [])
+    if (files.length === 0) return
+
+    setUploading(true)
+    setUploadProgress(0)
+
+    try {
+      await apiClient.uploadDocuments(files)
+      setUploadProgress(100)
+      setTimeout(() => {
+        setUploading(false)
+        setUploadProgress(0)
+        loadDocuments()
+      }, 500)
+    } catch (err) {
+      console.error('Upload failed:', err)
+      setUploading(false)
+      setUploadProgress(0)
     } finally {
-      setIsLoading(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ''
+      }
     }
-  };
+  }
 
-  const handleUpload = async (files) => {
-    if (!files.length) return;
+  const handleDeleteClick = (docId) => {
+    setDeleteConfirm(docId)
+  }
 
-    setUploadProgress(50);
+  const handleDeleteConfirm = async () => {
+    if (!deleteConfirm) return
+
     try {
-      await apiClient.uploadDocuments(Array.from(files));
-      await loadDocuments();
-      setUploadProgress(100);
-      setTimeout(() => setUploadProgress(0), 1000);
+      await apiClient.deleteDocument(deleteConfirm)
+      setDocuments((prev) => prev.filter((doc) => doc.id !== deleteConfirm))
+      setDeleteConfirm(null)
     } catch (err) {
-      console.error('Upload failed:', err);
-      setUploadProgress(0);
+      console.error('Failed to delete document:', err)
     }
-  };
+  }
 
-  const handleFilesSelected = (e) => {
-    handleUpload(e.target.files);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-  };
+  const handleChatClick = (docId) => {
+    navigate(`/chat?docs=${docId}`)
+  }
 
-  const handleDragOver = (e) => {
-    e.preventDefault();
-    dragOverRef.current = true;
-  };
+  const formatDate = (dateString) => {
+    const date = new Date(dateString)
+    return date.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    })
+  }
 
-  const handleDragLeave = (e) => {
-    e.preventDefault();
-    dragOverRef.current = false;
-  };
-
-  const handleDrop = (e) => {
-    e.preventDefault();
-    dragOverRef.current = false;
-    handleUpload(e.dataTransfer.files);
-  };
-
-  const handleDelete = async (docId) => {
-    if (!window.confirm('Are you sure you want to delete this document?')) {
-      return;
-    }
-    try {
-      await apiClient.deleteDocument(docId);
-      setDocuments((prev) => prev.filter((doc) => doc.doc_id !== docId));
-    } catch (err) {
-      console.error('Failed to delete document:', err);
-    }
-  };
-
-  const filteredDocs = documents.filter((doc) =>
-    doc.filename?.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredDocuments = documents.filter(
+    (doc) =>
+      doc.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (doc.description &&
+        doc.description.toLowerCase().includes(searchQuery.toLowerCase())),
+  )
 
   return (
     <div className="documents-view">
-      {/* Header */}
       <div className="documents-header">
         <h1>My Documents</h1>
-        <p className="header-subtitle">Manage and organize your uploaded documents</p>
       </div>
 
-      {/* Action Bar */}
-      <div className="action-bar">
+      <div className="documents-toolbar">
+        <button
+          className="upload-btn"
+          onClick={handleUploadClick}
+          disabled={uploading}
+        >
+          <Upload size={18} />
+          Upload Documents
+        </button>
+
         <div className="search-box">
-          <Search size={18} className="search-icon" />
+          <Search size={18} />
           <input
             type="text"
             placeholder="Search documents..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="search-input"
           />
         </div>
-        <button
-          className="upload-button"
-          onClick={() => fileInputRef.current?.click()}
-        >
-          <Upload size={16} />
-          Upload Documents
-        </button>
+
         <input
           ref={fileInputRef}
           type="file"
           multiple
-          accept=".pdf,.docx,.txt"
-          onChange={handleFilesSelected}
-          className="hidden-input"
+          onChange={handleFileSelect}
+          style={{ display: 'none' }}
+          accept=".pdf,.doc,.docx,.txt"
         />
       </div>
 
-      {/* Upload Progress */}
-      {uploadProgress > 0 && uploadProgress < 100 && (
-        <div className="upload-progress-bar">
-          <div
-            className="progress-fill"
-            style={{ width: `${uploadProgress}%` }}
-          ></div>
+      {uploading && (
+        <div className="upload-progress">
+          <div className="progress-bar">
+            <div
+              className="progress-fill"
+              style={{ width: `${uploadProgress}%` }}
+            />
+          </div>
+          <p>Uploading documents...</p>
         </div>
       )}
 
-      {/* Documents List */}
       <div className="documents-content">
-        {isLoading ? (
+        {loading ? (
           <div className="loading-state">
-            <Loader size={32} className="spinner" />
+            <div className="spinner" />
             <p>Loading documents...</p>
           </div>
-        ) : filteredDocs.length === 0 ? (
+        ) : filteredDocuments.length === 0 && documents.length === 0 ? (
           <div className="empty-state">
-            <FileText size={48} className="empty-icon" />
+            <Upload size={48} />
             <h2>No documents yet</h2>
             <p>Upload your first document to get started</p>
-            <button
-              className="empty-upload-btn"
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <Upload size={16} />
-              Upload Document
+            <button className="empty-upload-btn" onClick={handleUploadClick}>
+              <Upload size={18} />
+              Upload a Document
             </button>
+          </div>
+        ) : filteredDocuments.length === 0 ? (
+          <div className="empty-search">
+            <FileText size={32} />
+            <p>No documents match your search</p>
           </div>
         ) : (
           <div className="documents-list">
-            {filteredDocs.map((doc) => (
-              <div key={doc.doc_id} className="document-row">
-                <div className="row-info">
-                  <FileText size={20} className="row-icon" />
-                  <div className="row-details">
-                    <p className="row-filename">{doc.filename}</p>
-                    {doc.description && (
-                      <p className="row-description">{doc.description}</p>
+            <div className="list-header">
+              <span className="col-name">Document</span>
+              <span className="col-info">Info</span>
+              <span className="col-actions">Actions</span>
+            </div>
+            {filteredDocuments.map((doc) => (
+              <div key={doc.id} className="document-row">
+                <div className="col-name">
+                  <div className="doc-info">
+                    <FileText size={20} />
+                    <div>
+                      <h3 className="doc-name">{doc.name}</h3>
+                      {doc.description && (
+                        <p className="doc-description">{doc.description}</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="col-info">
+                  <div className="info-items">
+                    <span className="info-badge">
+                      {doc.pages || '?'} Pages
+                    </span>
+                    {doc.uploadedAt && (
+                      <span className="info-date">
+                        {formatDate(doc.uploadedAt)}
+                      </span>
                     )}
                   </div>
                 </div>
 
-                <div className="row-meta">
-                  <span className="meta-item">
-                    {doc.metadata?.page_count || 0} pages
-                  </span>
-                  <span className="meta-item">
-                    {doc.uploaded_at
-                      ? new Date(doc.uploaded_at).toLocaleDateString()
-                      : 'Recently'}
-                  </span>
-                </div>
-
-                <div className="row-actions">
+                <div className="col-actions">
                   <button
                     className="action-btn chat-btn"
-                    title="Start chat with this document"
-                    onClick={() => {
-                      window.location.href = `/chat?docs=${doc.doc_id}`;
-                    }}
+                    onClick={() => handleChatClick(doc.id)}
+                    title="Start a chat with this document"
                   >
                     <MessageSquare size={16} />
+                    Chat
                   </button>
                   <button
                     className="action-btn delete-btn"
-                    title="Delete document"
-                    onClick={() => handleDelete(doc.doc_id)}
+                    onClick={() => handleDeleteClick(doc.id)}
+                    title="Delete this document"
                   >
                     <Trash2 size={16} />
                   </button>
                 </div>
+
+                {deleteConfirm === doc.id && (
+                  <div className="delete-confirm">
+                    <p>Delete this document?</p>
+                    <div className="confirm-actions">
+                      <button
+                        className="btn btn-danger"
+                        onClick={handleDeleteConfirm}
+                      >
+                        Delete
+                      </button>
+                      <button
+                        className="btn btn-secondary"
+                        onClick={() => setDeleteConfirm(null)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             ))}
           </div>
         )}
       </div>
-
-      {/* Drop Zone Overlay */}
-      <div
-        className={`drop-zone-overlay ${dragOverRef.current ? 'active' : ''}`}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-      >
-        <div className="drop-zone-content">
-          <Upload size={48} />
-          <p>Drop documents here to upload</p>
-        </div>
-      </div>
     </div>
-  );
-};
+  )
+}
 
-export default DocumentsView;
+export default DocumentsView
